@@ -95,3 +95,43 @@ QNX-specific calls live **only** in `plat_qnx.c` and `qnx/auditlogd/`. Everythin
 - `audit.log`
 - `metrics.csv` (`ts_ns,metric,value`)
 - `notes.md`
+
+## 7. Optional ML triage add-on (switchable)
+
+**Status:** approved by Chris in principle. Build it only after the go/no-go: `test_core` and `auditlogd` must be green on QNX in a laptop window. **The default is OFF.**
+
+### 7.1 What it does
+
+`triage` is a separate, low-priority process (SCHED_FIFO 10, below everything else in section 1). After the watchdog raises an `ALARM`, triage classifies it with a small decision tree that has been exported to C. It writes one `TRIAGE` record per alarm.
+
+**It never suppresses, delays or changes an alarm.** The alarm path is identical with triage on or off.
+
+### 7.2 Classes and output
+
+- Classes: `NOMINAL`, `TRANSIENT`, `DRIFT`, `SENSOR_FAULT`, `EXCURSION`, `UNCLASSIFIED`.
+- Record: `triage|TRIAGE|alarm_id=<n> class=<CLASS> conf=<0.00-1.00> model=<first 12 hex of model sha256> triage_us=<n>`.
+- If `conf` is below 0.60, the record adds `review=human`.
+- If triage misses its own budget (5 ms per alarm), it writes `class=UNCLASSIFIED`.
+
+### 7.3 Model
+
+- Generator: `sklearn DecisionTreeClassifier(max_depth<=5)`, trained on simulator scenarios and exported with **emlearn** or **m2cgen** (both MIT) to `triage/triage_model.h`.
+- The model must use no malloc and no floating-point exceptions, and must be deterministic.
+- **Never** label training data with an external AI service. Labels come from the simulator's ground truth.
+- `model_sha256` = SHA-256 of `triage/triage_model.h`. `verify.py` checks that the hash in the `TRIAGE` and `CONFIG` records matches the committed file.
+- Golden vectors (`triage/golden.csv`) must produce the same class on Linux and on QNX.
+
+### 7.4 On/off switches
+
+| Level | OFF (default) | ON |
+|---|---|---|
+| Build | `TRIAGE=0`: the triage sources are not compiled, and everything else builds and tests green | `TRIAGE=1 make test` / `TRIAGE=1 ./scripts/build-qnx.sh` |
+| Run | `scripts/run-qemu-demo.sh --no-triage` (default): the triage process is not started | `scripts/run-qemu-demo.sh --triage` |
+
+- The run records its mode once at start-up: `watchdog|CONFIG|triage=on model=<sha256-12>` or `watchdog|CONFIG|triage=off`.
+- `verify.py` shows the mode in the report and flags `TRIAGE` records that appear while the mode is `off`.
+- CI runs both builds: `TRIAGE=0` (required) and `TRIAGE=1` (required once the add-on lands).
+
+### 7.5 Messaging rule
+
+Describe triage everywhere (README, video, Devpost) as an *advisory label for human review*. It is not a diagnostic or certified medical function.
