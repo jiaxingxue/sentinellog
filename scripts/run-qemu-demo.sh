@@ -19,6 +19,18 @@ ssh $SSH_OPTS "$TARGET" '/tmp/test_core' 2>&1 | tee -a "$R/run.log"
 
 echo "== auditlogd smoke test" | tee -a "$R/run.log"
 ssh $SSH_OPTS "$TARGET" 'mkdir -p /data/sentinellog; rm -f /data/sentinellog/audit.log; /tmp/auditlogd -o /data/sentinellog/audit.log & sleep 1; ls -l /dev/auditlog; echo "watchdog|ALARM|alarm_id=1 value=9.8 z=5.2 latency_us=0" > /dev/auditlog; echo "watchdog|ALARM_CLEAR|alarm_id=1" > /dev/auditlog; cat /dev/auditlog' 2>&1 | tee -a "$R/run.log"
+# Record the chain head that auditlogd itself reports (SPEC section 3 status line "seq=<n> head=<hash>")
+# as "AUDITLOG_STATUS seq=<n> head=<hash>" in run.log. verify.py reads the last such line from the
+# run.log next to audit.log and compares the log's tail against it (catches tail truncation/rewrites).
+# Keep this AFTER the last audit write of the run (stop watchdog/sensor_sim first), or verify.py
+# will report EXTRA_RECORDS.
+echo "== auditlogd head (cat /dev/auditlog)" | tee -a "$R/run.log"
+STATUS=$(ssh $SSH_OPTS "$TARGET" 'cat /dev/auditlog' 2>&1 | grep -m1 'head=')
+if [ -n "$STATUS" ]; then
+  echo "AUDITLOG_STATUS $STATUS" | tee -a "$R/run.log"
+else
+  echo "WARNING: no status line from /dev/auditlog; tail check skipped" | tee -a "$R/run.log"
+fi
 ssh $SSH_OPTS "$TARGET" 'pidin -p auditlogd' > "$R/pidin.txt" 2>&1
 scp $SSH_OPTS "$TARGET:/data/sentinellog/audit.log" "$R/audit.log" 2>&1 | tee -a "$R/run.log"
 

@@ -267,12 +267,109 @@ static void test_ewma(void) {
     CHECK(clears == 1, "alarm clears after excursion");
 }
 
+/* Feed n copies of x; return the number of SL_EV_ALARM events seen. */
+static int feed_const(sl_ewma *d, double x, int n) {
+    int i, alarms = 0;
+    for (i = 0; i < n; i++)
+        if (sl_ewma_update(d, x, NULL) == SL_EV_ALARM) alarms++;
+    return alarms;
+}
+
+static void test_ewma_edge(void) {
+    sl_ewma d;
+    double z;
+    sl_ewma_event ev;
+    int i, bad = 0;
+
+    /* --- NaN / Inf input: rejected, state untouched, detector still works --- */
+    sl_ewma_init(&d, 0.05, 4.0, 2.0, 10);
+    z = 0.0;
+    ev = sl_ewma_update(&d, NAN, &z);           /* NaN as the very first sample */
+    CHECK(ev == SL_EV_NONE && isnan(z), "nan first sample: no event, z=NaN");
+    CHECK(d.n == 0 && d.n_invalid == 1, "nan first sample: not counted as accepted");
+    feed_const(&d, 4.0, 50);
+    {
+        double mean0 = d.mean, var0 = d.var;
+        uint32_t n0 = d.n;
+        ev = sl_ewma_update(&d, NAN, &z);
+        CHECK(ev == SL_EV_NONE && isnan(z), "nan: no event, z=NaN");
+        ev = sl_ewma_update(&d, INFINITY, &z);
+        CHECK(ev == SL_EV_NONE && isnan(z), "+inf: no event");
+        ev = sl_ewma_update(&d, -INFINITY, NULL);   /* NULL z_out allowed */
+        CHECK(ev == SL_EV_NONE, "-inf: no event");
+        CHECK(d.mean == mean0 && d.var == var0 && d.n == n0, "non-finite leaves state unchanged");
+        CHECK(d.n_invalid == 4, "n_invalid counts rejected samples");
+        CHECK(!isnan(d.mean) && !isnan(d.var), "baseline not poisoned");
+    }
+    ev = sl_ewma_update(&d, 9.0, &z);           /* real excursion still detected */
+    CHECK(ev == SL_EV_ALARM && z > 4.0, "alarm still fires after NaN input");
+    /* NaN while in alarm must not clear it */
+    ev = sl_ewma_update(&d, NAN, NULL);
+    CHECK(ev == SL_EV_NONE && d.in_alarm == 1, "nan does not clear an active alarm");
+    ev = sl_ewma_update(&d, 4.0, NULL);
+    CHECK(ev == SL_EV_CLEAR, "alarm clears on return to baseline");
+
+    /* --- Constant signal: z == 0 exactly, never alarms, var stays 0 --- */
+    sl_ewma_init(&d, 0.05, 4.0, 2.0, 50);
+    for (i = 0; i < 1000; i++) {
+        ev = sl_ewma_update(&d, 4.0, &z);
+        if (ev != SL_EV_NONE || z != 0.0) bad++;
+    }
+    CHECK(bad == 0, "constant signal: no events, z == 0");
+    CHECK(d.var == 0.0 && d.mean == 4.0, "constant signal: mean exact, var 0");
+    /* small step below z_on * min_std (4e-3) does not alarm; a larger one does */
+    ev = sl_ewma_update(&d, 4.0 + 0.002, &z);
+    CHECK(ev == SL_EV_NONE && z > 1.9 && z < 2.1, "constant then tiny step: z uses min_std floor");
+    sl_ewma_init(&d, 0.05, 4.0, 2.0, 50);
+    feed_const(&d, 4.0, 100);
+    ev = sl_ewma_update(&d, 4.5, &z);
+    CHECK(ev == SL_EV_ALARM && isfinite(z), "constant then step: alarm, finite z");
+    /* constant zero signal (no divide-by-zero) */
+    sl_ewma_init(&d, 0.05, 4.0, 2.0, 5);
+    CHECK(feed_const(&d, 0.0, 200) == 0, "all-zero signal: no alarm");
+
+    /* --- Warmup boundary --- */
+    /* spike at accepted-sample index warmup-1: suppressed */
+    sl_ewma_init(&d, 0.05, 4.0, 2.0, 50);
+    feed_const(&d, 4.0, 49);
+    ev = sl_ewma_update(&d, 100.0, &z);
+    CHECK(ev == SL_EV_NONE && z > 4.0, "warmup: spike at index warmup-1 suppressed");
+    CHECK(d.in_alarm == 0, "warmup: not in alarm after suppressed spike");
+    /* spike at index warmup: alarms */
+    sl_ewma_init(&d, 0.05, 4.0, 2.0, 50);
+    feed_const(&d, 4.0, 50);
+    ev = sl_ewma_update(&d, 100.0, &z);
+    CHECK(ev == SL_EV_ALARM, "warmup: spike at index warmup alarms");
+    /* NaN samples do not count toward warmup */
+    sl_ewma_init(&d, 0.05, 4.0, 2.0, 50);
+    feed_const(&d, 4.0, 49);
+    for (i = 0; i < 10; i++) sl_ewma_update(&d, NAN, NULL);
+    ev = sl_ewma_update(&d, 100.0, NULL);
+    CHECK(ev == SL_EV_NONE, "warmup: NaN samples do not shorten warmup");
+    /* warmup 0 and 1: first sample only seeds the mean, second can alarm */
+    sl_ewma_init(&d, 0.05, 4.0, 2.0, 0);
+    CHECK(sl_ewma_update(&d, 100.0, NULL) == SL_EV_NONE, "warmup 0: first sample seeds, no alarm");
+    CHECK(sl_ewma_update(&d, 0.0, NULL) == SL_EV_ALARM, "warmup 0: second sample can alarm");
+    sl_ewma_init(&d, 0.05, 4.0, 2.0, 1);
+    sl_ewma_update(&d, 4.0, NULL);
+    CHECK(sl_ewma_update(&d, 9.0, NULL) == SL_EV_ALARM, "warmup 1: second sample can alarm");
+
+    /* --- Negative excursion and hysteresis --- */
+    sl_ewma_init(&d, 0.05, 4.0, 2.0, 10);
+    for (i = 0; i < 200; i++) sl_ewma_update(&d, 4.0 + 0.1 * sin(i * 0.7), NULL);
+    CHECK(sl_ewma_update(&d, -5.0, &z) == SL_EV_ALARM && z < -4.0, "negative excursion alarms");
+    /* sustained shift: baseline frozen, alarm stays on */
+    CHECK(feed_const(&d, -5.0, 500) == 0 && d.in_alarm == 1, "sustained shift keeps alarm on");
+    CHECK(sl_ewma_update(&d, 4.0, NULL) == SL_EV_CLEAR, "clears on return to frozen baseline");
+}
+
 int main(void) {
     test_sha256();
     test_chain();
     test_parse();
     test_resume();
     test_ewma();
+    test_ewma_edge();
     printf("%d passed, %d failed\n", passes, fails);
     return fails ? 1 : 0;
 }
