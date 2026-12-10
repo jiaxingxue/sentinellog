@@ -6,7 +6,9 @@ BUILD   = build/linux
 
 .PHONY: all test clean
 
-all: $(BUILD)/test_core $(BUILD)/chaincat $(BUILD)/test_chan
+APPS    = $(BUILD)/sensor_sim $(BUILD)/watchdog
+
+all: $(BUILD)/test_core $(BUILD)/chaincat $(BUILD)/test_chan $(APPS)
 
 $(BUILD):
 	mkdir -p $(BUILD)
@@ -22,9 +24,17 @@ $(BUILD)/test_chan: platform/plat_posix.c platform/tests/test_chan.c platform/pl
 $(BUILD)/chaincat: $(CORE) tools/chaincat.c | $(BUILD)
 	$(CC) $(CFLAGS) -o $@ $^ -lm
 
-test: $(BUILD)/test_core $(BUILD)/chaincat $(BUILD)/test_chan
+# Apps (agent B). Portable C99 + plat.h; linked here against the POSIX dev stand-in.
+$(BUILD)/sensor_sim: apps/sensor_sim/sensor_sim.c apps/common/sl_msg.h platform/plat_posix.c platform/plat.h | $(BUILD)
+	$(CC) $(CFLAGS) -pthread -o $@ apps/sensor_sim/sensor_sim.c platform/plat_posix.c -lm
+
+$(BUILD)/watchdog: apps/watchdog/watchdog.c apps/common/sl_msg.h core/ewma.c platform/plat_posix.c platform/plat.h | $(BUILD)
+	$(CC) $(CFLAGS) -pthread -o $@ apps/watchdog/watchdog.c core/ewma.c platform/plat_posix.c -lm
+
+test: $(BUILD)/test_core $(BUILD)/chaincat $(BUILD)/test_chan $(APPS)
 	./$(BUILD)/test_core
 	./$(BUILD)/test_chan
+	bash apps/tests/e2e_linux.sh $(BUILD)
 	python3 -m unittest discover -s host/tests -v
 
 clean:

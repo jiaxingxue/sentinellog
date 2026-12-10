@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Linux end-to-end check (dev stand-in only, not submission evidence):
+#   sensor_sim -> plat_chan -> watchdog -> audit device -> chaincat (core/) -> audit.log -> host/verify.py
+# The audit device is a FIFO read by chaincat: like /dev/auditlog, one write() is one event, and an
+# O_NONBLOCK open fails while no reader is attached, which exercises the AUDIT_GAP path.
+# Usage: apps/tests/e2e_linux.sh [build_dir]   (writes into <build_dir>/e2e/)
+set -eu
+B="${1:-build/linux}"
+OUT="$B/e2e"
+rm -rf "$OUT"; mkdir -p "$OUT"
+CHAN="e2e-$$"
+FIFO="$OUT/auditlog.fifo"
+fail() { echo "E2E FAIL: $*"; exit 1; }
+count() { grep -c "\"type\":\"$1\"" "$2" || true; }
+
+# ---- Scenario 1: auditlogd stand-in up the whole time; one injected excursion ----
+mkfifo "$FIFO"
+"$B/chaincat" < "$FIFO" > "$OUT/audit.log" &
+CAT=$!
+"$B/watchdog" -c "$CHAN" -a "$FIFO" -m "$OUT/metrics.csv" > "$OUT/watchdog.out" 2> "$OUT/watchdog.err" &
+WD=$!
+"$B/sensor_sim" -c "$CHAN" -n 1500 -p 1000 -s 7 -F 800:40:2.0 2> "$OUT/sensor_sim.err"
+wait $WD || fail "watchdog exited non-zero"
+wait $CAT || fail "chaincat exited non-zero"
+python3 host/verify.py "$OUT/audit.log" > "$OUT/verify.txt" || { cat "$OUT/verify.txt"; fail "scenario 1: chain not intact"; }
+[ "$(count ALARM "$OUT/audit.log")" -ge 1 ]          || fail "scenario 1: no ALARM record"
+grep -q '^ALARM alarm_id=[0-9]* seq=800 ' "$OUT/watchdog.out" || fail "scenario 1: injected fault at sample 800 not alarmed in the same sample"
+[ "$(count ALARM_CLEAR "$OUT/audit.log")" -ge 1 ]    || fail "scenario 1: no ALARM_CLEAR record"
+[ "$(count SAMPLE_SUMMARY "$OUT/audit.log")" -eq 15 ] || fail "scenario 1: expected 15 SAMPLE_SUMMARY records"
+[ "$(count AUDIT_GAP "$OUT/audit.log")" -eq 0 ]      || fail "scenario 1: unexpected AUDIT_GAP"
+grep -q '"msg":"triage=off"' "$OUT/audit.log"        || fail "scenario 1: no CONFIG triage=off record"
+grep -q ',alarm_latency_us,' "$OUT/metrics.csv"      || fail "scenario 1: no alarm_latency_us metric"
+echo "e2e scenario 1 OK: $(wc -l < "$OUT/audit.log") records, $(count ALARM "$OUT/audit.log") alarm(s), chain INTACT"
+
+# ---- Scenario 2: auditlogd stand-in starts late; alarms still fire and the gap is recorded ----
+rm -f "$FIFO"; mkfifo "$FIFO"
+"$B/watchdog" -c "$CHAN" -a "$FIFO" > "$OUT/watchdog2.out" 2> "$OUT/watchdog2.err" &
+WD=$!
+"$B/sensor_sim" -c "$CHAN" -n 1500 -p 1000 -s 7 -F 200:40:2.0 2> "$OUT/sensor_sim2.err" &
+SS=$!
+sleep 0.5
+"$B/chaincat" < "$FIFO" > "$OUT/audit2.log" &
+CAT=$!
+wait $SS || fail "sensor_sim exited non-zero"
+wait $WD || fail "watchdog exited non-zero"
+wait $CAT || fail "chaincat exited non-zero"
+grep -q '^ALARM alarm_id=1 seq=200 ' "$OUT/watchdog2.out" || fail "scenario 2: alarm did not fire while the audit log was down"
+python3 host/verify.py "$OUT/audit2.log" > "$OUT/verify2.txt" || { cat "$OUT/verify2.txt"; fail "scenario 2: chain not intact"; }
+grep -q '"type":"AUDIT_GAP","msg":"dropped=[1-9][0-9]* reason=auditlogd_unavailable"' "$OUT/audit2.log" \
+                                                     || fail "scenario 2: no AUDIT_GAP record"
+echo "e2e scenario 2 OK: alarm fired with the audit log down; $(grep -o 'dropped=[0-9]*' "$OUT/audit2.log" | head -1) recorded as AUDIT_GAP"
+rm -f "$FIFO"
