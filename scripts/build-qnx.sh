@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Build SentinelLog for QNX 8.0 (x86_64 QEMU target). Run on Chris's laptop in WSL2/Ubuntu
+# after: source ~/qnx800/qnxsdp-env.sh
+set -u
+OUT=build/qnx
+mkdir -p "$OUT"
+QCC="qcc -Vgcc_ntox86_64 -std=gnu99 -O2 -Wall"
+CORE="core/sha256.c core/hashchain.c core/ewma.c"
+rc=0
+
+if ! command -v qcc >/dev/null 2>&1; then
+  echo "ERROR: qcc not found. Run: source ~/qnx800/qnxsdp-env.sh"
+  exit 1
+fi
+
+echo "== qcc version"; qcc -V 2>&1 | head -5
+
+build() { echo "== build $1"; shift; if ! "$@"; then echo "BUILD FAILED: $*"; rc=1; fi; }
+
+build test_core  $QCC -o $OUT/test_core  $CORE core/tests/test_core.c -lm
+build chaincat   $QCC -o $OUT/chaincat   $CORE tools/chaincat.c -lm
+build auditlogd  $QCC -o $OUT/auditlogd  $CORE qnx/auditlogd/auditlogd.c -lm
+# Agents add apps here as they land, e.g.:
+# build watchdog  $QCC -o $OUT/watchdog  $CORE platform/plat_qnx.c apps/watchdog/watchdog.c -lm
+# build sensor_sim $QCC -o $OUT/sensor_sim $CORE platform/plat_qnx.c apps/sensor_sim/sensor_sim.c -lm
+
+echo "== done (rc=$rc)"; ls -l $OUT
+exit $rc

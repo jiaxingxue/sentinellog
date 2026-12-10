@@ -1,0 +1,26 @@
+# SentinelLog - Linux dev build and tests.  QNX build: scripts/build-qnx.sh
+CC      ?= gcc
+CFLAGS  ?= -std=c99 -O2 -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L
+CORE    = core/sha256.c core/hashchain.c core/ewma.c
+BUILD   = build/linux
+
+.PHONY: all test clean
+
+all: $(BUILD)/test_core $(BUILD)/chaincat
+
+$(BUILD):
+	mkdir -p $(BUILD)
+
+$(BUILD)/test_core: $(CORE) core/tests/test_core.c | $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $^ -lm
+
+# chaincat: append events from stdin ("src|type|msg" lines) to a chain file - dev helper
+$(BUILD)/chaincat: $(CORE) tools/chaincat.c | $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $^ -lm
+
+test: $(BUILD)/test_core $(BUILD)/chaincat
+	./$(BUILD)/test_core
+	python3 -m unittest discover -s host/tests -v
+
+clean:
+	rm -rf build

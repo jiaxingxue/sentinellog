@@ -1,0 +1,19 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  linux-dev-build:
+    # Linux only. The QNX SDK is never used in CI (licence: it stays on the developer's laptop).
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build and test (C core + host verifier)
+        run: bash scripts/build-linux.sh
+      - name: Check no QNX SDK files or images are committed
+        run: |
+          ! git ls-files | grep -E '\.(ifs|img|qcow2)$|qnx800/|\.qnx/'

@@ -1,0 +1,3 @@
+# Keep LF endings so scripts run in WSL2/Linux even though the repo lives on a Windows drive
+* text=auto eol=lf
+*.sh text eol=lf

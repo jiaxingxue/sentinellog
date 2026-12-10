@@ -1,0 +1,13 @@
+build/
+results/current/
+*.o
+__pycache__/
+# Never commit QNX SDK files, system images, or keys (licence)
+qnx800/
+.qnx/
+*.ifs
+*.img
+*.qcow2
+*.key
+*.pem
+.env
