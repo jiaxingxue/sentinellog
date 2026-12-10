@@ -8,9 +8,10 @@ This file mirrors the **"Next laptop window"** section of the pinned issue #1 "O
 
 - [ ] One-time setup: QNX Everywhere licence deployed, SDP 8.0 in `~/qnx800`, QEMU image boots and SSH works
 - [ ] `./scripts/build-qnx.sh` → `build.log` (does `qnx/auditlogd/auditlogd.c` compile? errors verbatim for B)
-- [ ] `./scripts/run-qemu-demo.sh` → `run.log` (`test_core` prints `23 passed, 0 failed`; `/dev/auditlog` exists)
+- [ ] `./scripts/run-qemu-demo.sh` → `run.log` (`test_core` prints `69 passed, 0 failed`; `/dev/auditlog` exists)
 - [ ] `./scripts/collect-results.sh` and push `results/2026-12-10-w1/`
 - [ ] Host verifier says `CHAIN INTACT` on the QNX `audit.log`
+- [ ] `run.log` has an `AUDITLOG_STATUS seq=<n> head=<hash>` line, and `verify.py` reports the head check against it (PR #11)
 - [ ] Go/no-go for ML triage (go only if core + auditlogd are green on QNX)
 
 PRs labelled `needs-laptop` are added here as they open.
@@ -42,7 +43,7 @@ If `run-qemu-demo.sh` can't find the target, pass it explicitly, e.g. `./scripts
 ## 2. What to look for
 
 - `build.log`: does `auditlogd.c` compile? Agent B needs any errors **verbatim**.
-- `run.log`: does `test_core` print `23 passed, 0 failed` on QNX, and does `/dev/auditlog` exist?
+- `run.log`: does `test_core` print `69 passed, 0 failed` on QNX, and does `/dev/auditlog` exist?
 - `audit.log` + `report.html`: does the host verifier say `CHAIN INTACT`?
 
 ## 3. Go/no-go for optional ML triage
