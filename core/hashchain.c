@@ -5,11 +5,13 @@
 #include <string.h>
 #include <stdlib.h>
 #include <inttypes.h>
+#include <errno.h>
 
 void sl_chain_init(sl_chain *ch) {
     ch->seq = 0;
     memset(ch->head, '0', 64);
     ch->head[64] = '\0';
+    ch->last_ts_ns = 0;
 }
 
 int sl_tag_valid(const char *s) {
@@ -64,6 +66,7 @@ int sl_chain_append(sl_chain *ch, uint64_t ts_ns, const char *src, const char *t
     n += snprintf(out + n, SL_MAX_LINE - (size_t)n, ",\"hash\":\"%s\"}", hash);
     ch->seq += 1;
     memcpy(ch->head, hash, 65);
+    ch->last_ts_ns = ts_ns;
     return n;
 }
 
@@ -113,4 +116,54 @@ int sl_verify_line(const char *line, const char *expected_prev, uint64_t expecte
     if (strncmp(pp + 9, expected_prev, 64) != 0) return 3;
     if ((uint64_t)seq != expected_seq) return 4;
     return 0;
+}
+
+int sl_chain_resume(sl_chain *ch, const char *path, sl_resume_info *info) {
+    sl_resume_info tmp;
+    sl_chain good;
+    FILE *f;
+    char line[SL_MAX_LINE + 2], hash[65];
+    long offset = 0;
+    uint64_t lineno = 0;
+    int rc = SL_RESUME_OK;
+
+    if (!info) info = &tmp;
+    memset(info, 0, sizeof *info);
+    sl_chain_init(&good);
+    *ch = good;
+
+    f = fopen(path, "rb");
+    if (!f) return errno == ENOENT ? SL_RESUME_OK : SL_RESUME_IO;
+
+    while (fgets(line, sizeof line, f)) {
+        size_t len = strlen(line);
+        int terminated = len > 0 && line[len - 1] == '\n';
+        unsigned long long seq, ts;
+        int r;
+        lineno++;
+        /* blank lines are skipped, as host/verify.py does */
+        if (strspn(line, "\r\n") == len) { offset += (long)len; continue; }
+        if (!terminated && !feof(f)) {             /* longer than any valid record */
+            rc = 1; info->bad_line = lineno; break;
+        }
+        r = sl_verify_line(line, good.head, good.seq + 1, hash);
+        if (r == 0 && sscanf(line, "{\"seq\":%llu,\"ts_ns\":%llu,", &seq, &ts) != 2) r = 1;
+        if (r == 0 && good.seq > 0 && (uint64_t)ts < good.last_ts_ns) r = SL_RESUME_TS_BACK;
+        if (r != 0) {
+            rc = (!terminated && r != SL_RESUME_TS_BACK) ? SL_RESUME_TORN : r;
+            info->bad_line = lineno;
+            break;
+        }
+        good.seq = (uint64_t)seq;
+        memcpy(good.head, hash, 65);
+        good.last_ts_ns = (uint64_t)ts;
+        offset += (long)len;
+        info->records++;
+        info->good_bytes = offset;
+        info->needs_newline = !terminated;
+    }
+    if (rc == SL_RESUME_OK && ferror(f)) rc = SL_RESUME_IO;
+    fclose(f);
+    *ch = good;
+    return rc;
 }
