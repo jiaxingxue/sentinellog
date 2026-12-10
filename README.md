@@ -100,6 +100,8 @@ All figures describe **SentinelLog's own behaviour** (alarm latency, deadline mi
 
 *(Filled in before submission.)* SentinelLog is a hackathon prototype *aligned with* audit-trail principles. It is not a certified medical device or component.
 
+The detector thresholds (`ewma_alpha=0.05`, `z_thresh=5.0`, logged as a `CONFIG` record at start-up) were tuned on simulated sensor noise. In real use they would be calibrated for each device and sensor.
+
 ## How it was built
 
 Solo project by Jiaxing (Chris) Xue, Dec 8–15, 2026. I designed the system and its interfaces (`docs/SPEC.md`), reviewed every change, and built and verified it on QNX 8.0 myself. AI coding agents helped write and test code.
