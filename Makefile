@@ -6,7 +6,7 @@ BUILD   = build/linux
 
 .PHONY: all test clean
 
-all: $(BUILD)/test_core $(BUILD)/chaincat
+all: $(BUILD)/test_core $(BUILD)/chaincat $(BUILD)/test_store
 
 $(BUILD):
 	mkdir -p $(BUILD)
@@ -14,12 +14,17 @@ $(BUILD):
 $(BUILD)/test_core: $(CORE) core/tests/test_core.c | $(BUILD)
 	$(CC) $(CFLAGS) -o $@ $^ -lm
 
+# auditlogd restart/resume policy (agent B): portable part of qnx/auditlogd, tested on Linux
+$(BUILD)/test_store: $(CORE) qnx/auditlogd/al_store.c qnx/auditlogd/al_store.h qnx/auditlogd/tests/test_store.c | $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $(CORE) qnx/auditlogd/al_store.c qnx/auditlogd/tests/test_store.c -lm
+
 # chaincat: append events from stdin ("src|type|msg" lines) to a chain file - dev helper
 $(BUILD)/chaincat: $(CORE) tools/chaincat.c | $(BUILD)
 	$(CC) $(CFLAGS) -o $@ $^ -lm
 
-test: $(BUILD)/test_core $(BUILD)/chaincat
+test: $(BUILD)/test_core $(BUILD)/chaincat $(BUILD)/test_store
 	./$(BUILD)/test_core
+	./$(BUILD)/test_store
 	python3 -m unittest discover -s host/tests -v
 
 clean:
