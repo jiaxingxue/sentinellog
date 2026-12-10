@@ -1,5 +1,18 @@
 # Next laptop window: checklist for Chris
 
+> **Note:** `run-qemu-demo.sh` changed in PR #11 and is untested on QNX. If it fails, fall back to the manual scp/ssh steps below and save the error output to `results/`.
+>
+> Manual fallback (one command per line; replace `root@<qemu-ip>` and add `-P 2222` / `-p 2222` for user-mode networking):
+> ```
+> mkdir -p results/current
+> scp build/qnx/test_core build/qnx/auditlogd root@<qemu-ip>:/tmp/
+> ssh root@<qemu-ip> /tmp/test_core 2>&1 | tee results/current/run.log
+> ssh root@<qemu-ip> "mkdir -p /data/sentinellog; /tmp/auditlogd -o /data/sentinellog/audit.log & sleep 1; ls -l /dev/auditlog" 2>&1 | tee -a results/current/run.log
+> scp root@<qemu-ip>:/data/sentinellog/audit.log results/current/
+> ./scripts/collect-results.sh
+> ```
+> Also save the failing script's output, e.g. `./scripts/run-qemu-demo.sh 2>&1 | tee results/current/demo-error.log` before running the fallback.
+
 **Window: Thu Dec 10, W1/W2.** Gate: hello world and `test_core` run on QNX by **Thu 6 PM PT**.
 
 This file mirrors the **"Next laptop window"** section of the pinned issue #1 "Overnight queue". The Lead keeps both in sync.
