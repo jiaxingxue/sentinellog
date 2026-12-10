@@ -1,5 +1,7 @@
 # SentinelLog
 
+[![ci](https://github.com/jiaxingxue/sentinellog/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jiaxingxue/sentinellog/actions/workflows/ci.yml)
+
 **A tamper-evident audit trail and real-time anomaly watchdog for medical devices, on QNX 8.0.**
 
 QNX Global Hackathon 2026, category: **Robotics & Medical**.
@@ -13,7 +15,7 @@ Medical devices such as medication fridges and infusion pumps must:
 - raise alarms on time;
 - keep records of alarms and settings changes that can be trusted afterwards.
 
-On a general-purpose system, a stalled logger can delay the alarm. An edited log can hide what happened.
+If the alarm path waits on a logger, a stalled logger can delay the alarm. An edited log can hide what happened.
 
 ## What SentinelLog does
 
@@ -21,6 +23,23 @@ On a general-purpose system, a stalled logger can delay the alarm. An edited log
 - **`auditlogd`** is a QNX **resource manager** at `/dev/auditlog`. Every `write()` becomes a **SHA-256 hash-chained** record, so any edit, deletion or reordering can be detected.
 - **Isolation:** the alarm path never waits on the logger. If `auditlogd` crashes, alarms keep firing and the gap is recorded.
 - **`host/verify.py`** checks the chain, pinpoints the exact tampered line, and produces an HTML report.
+
+## Demo video
+
+*(Link added once the video is public on YouTube. Script draft: `submission/video_script.md`.)*
+
+## Architecture
+
+```mermaid
+flowchart LR
+    SIM["sensor_sim<br/>SCHED_FIFO 40"] -- "sample" --> WD["watchdog<br/>SCHED_FIFO 30"]
+    WD --> ALARM(["ALARM"])
+    WD -. "write() O_NONBLOCK" .-> RM["auditlogd<br/>/dev/auditlog<br/>SCHED_FIFO 20"]
+    RM --> LOG[("audit.log<br/>SHA-256 chain")]
+    LOG --> VER["host/verify.py"]
+```
+
+Solid arrows are the alarm path, which never waits on the logger. Dotted arrows are audit writes. More diagrams (the hash chain and one alarm end to end) are in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). The interface contract is [`docs/SPEC.md`](docs/SPEC.md).
 
 ## Build and run
 
@@ -63,6 +82,23 @@ make test
 ## Metrics
 
 All figures describe **SentinelLog's own behaviour** (alarm latency, deadline misses, triage time). They are not benchmarks of QNX and not comparisons with any other OS.
+
+## Repository layout
+
+| Path | What it holds |
+|---|---|
+| `core/` | Portable C99: SHA-256, hash chain, EWMA/z-score detector, and their tests |
+| `platform/` | `plat.h` OS layer; `plat_qnx.c` (QNX 8.0) and `plat_posix.c` (Linux dev stand-in) |
+| `qnx/auditlogd/` | The `/dev/auditlog` resource manager (QNX only) |
+| `apps/` | `sensor_sim`, `watchdog`, `cpu_hog` |
+| `host/` | `verify.py` chain verifier and report |
+| `results/` | Logs and metrics from QNX runs in QEMU, pushed from the developer's laptop |
+| `codelab/` | Companion codelab draft |
+| `docs/` | Spec, architecture, plan |
+
+## Limitations
+
+*(Filled in before submission.)* SentinelLog is a hackathon prototype *aligned with* audit-trail principles. It is not a certified medical device or component.
 
 ## How it was built
 

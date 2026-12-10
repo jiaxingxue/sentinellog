@@ -1,1 +1,112 @@
-Placeholder - see docs/AGENTS.md and docs/OVERNIGHT_QUEUE.md
+# Codelab (outline): Build a hash-chained audit-log resource manager on QNX 8.0 in QEMU
+
+> **Status: OUTLINE v0 (Dec 10, 2026).** Steps and code excerpts will be filled in from the code once it has been built and run on QNX in a laptop window (`results/`). Nothing below is a verified QNX result yet. Every step that needs a QNX target is marked **[needs-laptop]**.
+>
+> **Destination:** Chris will convert this to the [qnx/codelabs](https://github.com/qnx/codelabs) format (claat Markdown under `markdown/<folder>/<id>.md`, with the metadata header that repo requires) and open the PR there himself. Agents never open that PR.
+
+## Metadata draft (for the qnx/codelabs header)
+
+| Field | Draft value |
+|---|---|
+| `id` | `hash-chained-audit-log-resmgr` |
+| `categories` | Resource managers; Real-time |
+| `tags` | `intermediate` |
+| `platforms` | QEMU x86_64 |
+| `status` | `draft` until Chris approves |
+| Duration | about 60 minutes |
+
+## What you'll build
+
+A small QNX 8.0 **resource manager** that registers `/dev/auditlog`. Any process can `write()` a one-line event to it, and the resource manager appends it to a log as a **SHA-256 hash-chained JSON record**. If anyone edits, deletes or reorders a line afterwards, a short Python script on the host finds the exact line.
+
+## What you'll learn
+
+- What a resource manager is, and why QNX lets an ordinary process own a path like `/dev/auditlog`.
+- The skeleton: `dispatch_create()`, `iofunc_func_init()`, `iofunc_attr_init()`, `resmgr_attach()`, and the `dispatch_block()`/`dispatch_handler()` loop.
+- Writing an `io_write` handler: `iofunc_write_verify()`, reading the client's data, returning `EINVAL` or `EMSGSIZE`.
+- Writing an `io_read` handler that returns a status line.
+- How a hash chain makes a log tamper-evident.
+- Cross-compiling with `qcc -Vgcc_ntox86_64` and running on a QEMU target built with `mkqnximage`.
+
+## What you'll need
+
+- QNX SDP 8.0 installed with a free QNX Everywhere licence, in Ubuntu 24.04 or WSL2.
+- A QEMU x86_64 target built with `mkqnximage --type=qemu` that you can reach over SSH.
+- Python 3.8 or later on the host.
+- Comfort with C. No prior resource-manager experience is needed.
+
+## Steps
+
+Each step lists its source file in this repo and the QNX 8.0 documentation it follows.
+
+### 1. Overview (2 min)
+
+The problem (trustworthy audit trails for medical devices), the final architecture diagram (from `docs/ARCHITECTURE.md`), and what the reader will have at the end.
+
+### 2. Set up the SDP and a QEMU target (10 min) [needs-laptop]
+
+- `source ~/qnx800/qnxsdp-env.sh`, then check `qcc` works.
+- Build and boot the image with `mkqnximage`, and copy a hello-world over with `scp`.
+- Point to the official guide rather than repeating it: [QNX SDP 8.0 Quick Start](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.qnxsdp.quickstart/topic/about.html).
+- Tip box: build in WSL2 or Ubuntu, since Windows 11 Smart App Control can block `qcc.exe` (from the hackathon Discussions tab).
+
+### 3. The record format and the hash chain (5 min)
+
+- One JSON line per record: `seq, ts_ns, src, type, msg, prev, hash` (SPEC §2).
+- `hash = SHA-256(body)`, and `prev` is the previous record's `hash`.
+- Show the chain diagram, and explain why edits, deletions and reordering each break it.
+- Source: `core/hashchain.c`, `core/sha256.c` (portable C99, no QNX calls).
+
+### 4. Try the chain on your host first (5 min)
+
+- `make test` on Linux builds the portable core and runs its tests.
+- Use `build/linux/chaincat` to make a small log, then `python3 host/verify.py` to check it.
+- Edit one character, re-run the verifier, and see the exact line reported.
+- Purpose: the reader understands the chain before touching QNX.
+
+### 5. The resource manager skeleton (10 min)
+
+- Walk through `main()` in `qnx/auditlogd/auditlogd.c`: create the dispatch handle, init the function tables and attribute, attach `/dev/auditlog`, then loop on `dispatch_block()`/`dispatch_handler()`.
+- Explain in plain words: the process manager now routes `open()`, `read()` and `write()` on that path to our process as messages.
+- Docs: [What Is a Resource Manager?](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.resmgr/topic/overview.html), [The Bones of a Resource Manager](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.resmgr/topic/skeleton.html), [`resmgr_attach()`](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/r/resmgr_attach.html).
+
+### 6. Handle `write()`: one event in, one record out (10 min)
+
+- `io_write`: verify, reject non-plain writes, enforce the 512-byte limit (`EMSGSIZE`), read the client's data, parse `src|type|msg`, append the chained record, `fdatasync()`.
+- Doc: [Handling Read and Write Messages](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.resmgr/topic/read_write.html).
+
+### 7. Handle `read()`: a status line (5 min)
+
+- `io_read` returns `seq=<n> head=<hash>\n`, so `cat /dev/auditlog` shows the chain head.
+- Same doc page as step 6.
+
+### 8. Build with qcc and run in QEMU (5 min) [needs-laptop]
+
+- `qcc -Vgcc_ntox86_64` build line (from `scripts/build-qnx.sh`).
+- Copy to the target, start `auditlogd -o /tmp/audit.log &`, then:
+  - `echo "demo|CONFIG|hello" > /dev/auditlog`
+  - `cat /dev/auditlog`
+  - `ls -l /dev/auditlog`
+- Expected output will be pasted from a real `results/` run, not written by hand.
+
+### 9. Tamper with the log and catch it (5 min) [needs-laptop for the log]
+
+- Copy `audit.log` back to the host, run `host/verify.py`, and see INTACT.
+- Edit a line (or use `tools/tamper.py` once it exists), run it again, and see the line it flags.
+
+### 10. Survive a restart (optional, 5 min) [needs-laptop]
+
+- Kill `auditlogd`, start it again, and show the chain continuing from the last record (`sl_chain_resume()`, being added by the Core role).
+
+### 11. Wrap-up
+
+- What you built, and where to go next: multithreaded resource managers ([QNX 8.0 guide chapter](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.resmgr/topic/multithread.html)), publishing status, adding signatures.
+- Honesty note: this is a teaching example *aligned with* audit-trail principles. It is not a certified medical component.
+
+## Open items before the codelab can be finalized
+
+- [ ] First successful `qcc` build of `auditlogd` in `results/` (B, laptop window).
+- [ ] Real terminal output for steps 8–10 copied from `results/`.
+- [ ] Confirm the client-data read call used in `io_write` against the QNX 8.0 build log.
+- [ ] Chris walks through every step by hand once (PLAN §C risk table).
+- [ ] Convert to the qnx/codelabs claat format. Chris opens that PR.
