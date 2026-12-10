@@ -1,6 +1,6 @@
 # Next laptop window: checklist for Chris
 
-> **Note:** `run-qemu-demo.sh` changed in PR #11 and is untested on QNX. If it fails, fall back to the manual scp/ssh steps below and save the error output to `results/`.
+> **Note:** `run-qemu-demo.sh` changed in PRs #11 and #16 and is untested on QNX. If it fails, fall back to the manual scp/ssh steps below and save the error output to `results/`.
 >
 > First save the failing script's output: `./scripts/run-qemu-demo.sh 2>&1 | tee results/current/demo-error.log`
 >
@@ -27,6 +27,7 @@ This file mirrors the **"Next laptop window"** section of the pinned issue #1 "O
 - [ ] `./scripts/collect-results.sh` and push `results/2026-12-10-w1/`
 - [ ] Host verifier says `CHAIN INTACT` on the QNX `audit.log`
 - [ ] `run.log` has an `AUDITLOG_STATUS seq=<n> head=<hash>` line, and `verify.py` reports the head check against it (PR #11)
+- [ ] PR #16: the auditlogd smoke test returns without hanging, and `results/current/auditlogd.out` is copied back
 - [ ] Go/no-go for ML triage (go only if core + auditlogd are green on QNX)
 
 PRs labelled `needs-laptop` are added here as they open.
