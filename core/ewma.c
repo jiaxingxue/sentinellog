@@ -6,12 +6,21 @@ void sl_ewma_init(sl_ewma *d, double alpha, double z_on, double z_off, uint32_t 
     d->alpha = alpha; d->z_on = z_on; d->z_off = z_off; d->warmup = warmup;
     d->min_std = 1e-3;
     d->mean = 0.0; d->var = 0.0; d->n = 0; d->in_alarm = 0;
+    d->n_invalid = 0;
 }
 
 sl_ewma_event sl_ewma_update(sl_ewma *d, double x, double *z_out) {
     double sd, z, diff;
     sl_ewma_event ev = SL_EV_NONE;
 
+    /* Reject NaN/Inf before touching state: one bad sample would otherwise
+     * poison mean/var forever (NaN propagates and fabs(NaN) >= z_on is false,
+     * so the detector would go silently blind). */
+    if (!isfinite(x)) {
+        if (z_out) *z_out = NAN;
+        if (d->n_invalid < 0xFFFFFFFFu) d->n_invalid++;
+        return SL_EV_NONE;
+    }
     if (d->n == 0) {
         d->mean = x; d->var = 0.0; d->n = 1;
         if (z_out) *z_out = 0.0;
