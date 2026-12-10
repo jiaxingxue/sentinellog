@@ -20,7 +20,6 @@ If the alarm path waits on a logger, a stalled logger can delay the alarm. An ed
 ## What SentinelLog does
 
 - **The watchdog** samples a sensor at 100 Hz as a `SCHED_FIFO` real-time task. An EWMA/z-score detector raises alarms within the same period.
-  The demo runs with `ewma_alpha=0.05 z_thresh=5.0`, recorded as a `CONFIG` record at start-up. These thresholds were tuned on simulated sensor noise; a real device would calibrate them per device and sensor.
 - **`auditlogd`** is a QNX **resource manager** at `/dev/auditlog`. Every `write()` becomes a **SHA-256 hash-chained** record, so editing, deleting or reordering any earlier record is detected. Truncating the newest records needs a check against a known chain head (see `docs/ARCHITECTURE.md` §2).
 - **Isolation:** the alarm path never waits on the logger. If `auditlogd` crashes, alarms keep firing and the gap is recorded.
 - **`host/verify.py`** checks the chain, pinpoints the exact tampered line, and produces an HTML report.
