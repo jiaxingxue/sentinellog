@@ -9,14 +9,21 @@ Usage:
   python3 host/verify.py results/<run>/audit.log
   python3 host/verify.py results/<run>/audit.log --report report.html
   python3 host/verify.py results/<run>/audit.log --json
+  python3 host/verify.py results/<run>/audit.log --report r.html --metrics results/<run>/metrics.csv
+The report adds metrics.csv charts (host/metrics.py) when --metrics is given or
+a metrics.csv sits next to the log (--no-metrics turns that off).
 Exit code: 0 = chain intact, 1 = problems found, 2 = file error.
 """
 import argparse
 import hashlib
 import html
 import json
+import os
 import re
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import metrics  # noqa: E402  (host/metrics.py)
 
 GENESIS = "0" * 64
 HKEY = ',"hash":"'
@@ -143,7 +150,7 @@ def svg_latency(records):
             % (w, h, pad, h - pad, w - pad, h - pad, bars, pad, max(pts)))
 
 
-def html_report(path, records, problems, summary):
+def html_report(path, records, problems, summary, metrics_html=""):
     esc = html.escape
     status = "INTACT" if not problems else "%d PROBLEM(S) FOUND" % len(problems)
     color = "#15803d" if not problems else "#b91c1c"
@@ -161,7 +168,8 @@ def html_report(path, records, problems, summary):
 <style>body{font-family:system-ui,sans-serif;max-width:960px;margin:2rem auto;padding:0 1rem;color:#111}
 .status{font-size:1.4rem;font-weight:700;color:%s}table{border-collapse:collapse;width:100%%;font-size:.85rem}
 td,th{border-bottom:1px solid #ddd;padding:4px 6px;text-align:left}tr.bad{background:#fee2e2}
-.kpi{display:inline-block;margin:0 1.5rem 1rem 0}.kpi b{display:block;font-size:1.3rem}</style></head><body>
+.kpi{display:inline-block;margin:0 1.5rem 1rem 0}.kpi b{display:block;font-size:1.3rem}
+%s</style></head><body>
 <h1>SentinelLog audit report</h1><p>File: <code>%s</code></p>
 <p class="status">Chain status: %s</p>
 <div><span class="kpi"><b>%d</b>records</span><span class="kpi"><b>%d</b>alarms</span>
@@ -170,11 +178,12 @@ td,th{border-bottom:1px solid #ddd;padding:4px 6px;text-align:left}tr.bad{backgr
 <p>Head hash: <code>%s</code></p>
 <h2>Problems</h2><ul>%s</ul>
 <h2>Alarm latency (our software only)</h2>%s
+%s
 <h2>Records</h2><table><tr><th>seq</th><th>ts_ns</th><th>src</th><th>type</th><th>msg</th><th>hash</th></tr>%s</table>
 <p><small>Metrics describe SentinelLog's own behaviour. They are not a benchmark of QNX or a comparison with any other OS.</small></p>
-</body></html>""" % (color, esc(path), status, s["records"], s["alarms"],
+</body></html>""" % (color, metrics.CSS, esc(path), status, s["records"], s["alarms"],
                       "-" if s["alarm_latency_us_max"] is None else "%.1f" % s["alarm_latency_us_max"],
-                      s["deadline_miss_total"], s["audit_gaps"], s["head"], prob, svg_latency(records), rows)
+                      s["deadline_miss_total"], s["audit_gaps"], s["head"], prob, svg_latency(records), metrics_html, rows)
 
 
 def main(argv=None):
@@ -182,7 +191,20 @@ def main(argv=None):
     ap.add_argument("log")
     ap.add_argument("--report", help="write an HTML report to this path")
     ap.add_argument("--json", action="store_true", help="print the result as JSON")
+    ap.add_argument("--metrics", help="metrics.csv to chart (default: metrics.csv next to the log, if present)")
+    ap.add_argument("--no-metrics", action="store_true", help="do not look for metrics.csv")
     a = ap.parse_args(argv)
+    mpath = a.metrics
+    if mpath is None and not a.no_metrics:
+        sib = os.path.join(os.path.dirname(os.path.abspath(a.log)), "metrics.csv")
+        mpath = sib if os.path.exists(sib) else None
+    mseries, mbad = {}, 0
+    if mpath:
+        try:
+            mseries, mbad = metrics.load(mpath)
+        except OSError as e:
+            print("error: %s" % e, file=sys.stderr)
+            return 2
     try:
         with open(a.log, encoding="utf-8") as f:
             lines = f.readlines()
@@ -193,9 +215,13 @@ def main(argv=None):
     summary = summarize(records)
     if a.report:
         with open(a.report, "w", encoding="utf-8") as f:
-            f.write(html_report(a.log, records, problems, summary))
+            f.write(html_report(a.log, records, problems, summary,
+                                metrics.html_section(mseries, mbad, mpath) if mpath else ""))
     if a.json:
-        print(json.dumps({"ok": not problems, "summary": summary, "problems": problems}, indent=2))
+        out = {"ok": not problems, "summary": summary, "problems": problems}
+        if mpath:
+            out["metrics"] = metrics.summarize(mseries, mbad)
+        print(json.dumps(out, indent=2))
     else:
         if problems:
             print("CHAIN BROKEN: %d problem(s)" % len(problems))
