@@ -6,6 +6,7 @@
 >
 > - **Target:** QNX SDP 8.0 on QEMU x86_64. **Toolchain:** `qcc -Vgcc_ntox86_64`.
 > - **Read `docs/SPEC.md` first. It is the contract.** Only Chris approves changes to it.
+> - **Read `docs/PLAN.md` for the hackathon rules, schedule and submission checklist.**
 > - **No QNX SDK exists in this environment.** QNX code must use only documented QNX 8.0 APIs, with a comment citing the doc page. Chris compiles it in laptop windows, and the outputs arrive in `results/YYYY-MM-DD-wN/`.
 >
 > **Rules:**
