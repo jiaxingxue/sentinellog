@@ -108,6 +108,45 @@ class ExpectHeadCliTests(unittest.TestCase):
         self.assertIn("TRUNCATED", r.stdout)
         self.assertIn("HEAD_MISMATCH", r.stdout)
 
+    def write_runlog(self, *extra):
+        path = os.path.join(self.tmp.name, "run.log")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("boot ok\n" + "".join(extra) + "done\n")
+        return path
+
+    def test_sibling_runlog_used_automatically(self):
+        self.write_runlog("AUDITLOG_STATUS seq=3 head=%s\n" % ("0" * 64), "AUDITLOG_STATUS %s\r\n" % self.status)
+        r = self.run_verify()
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("TRUNCATED", r.stdout)
+        self.assertIn("head check: against", r.stdout)
+        self.assertEqual(self.run_verify("--no-expect-head").returncode, 0)
+
+    def test_sibling_runlog_without_status_is_ignored(self):
+        self.write_runlog("  AUDITLOG_STATUS not at column 0\n")
+        r = self.run_verify()
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("head check: not done", r.stdout)
+
+    def test_explicit_runlog(self):
+        other = os.path.join(self.tmp.name, "elsewhere.txt")
+        with open(other, "w", encoding="utf-8") as f:
+            f.write("AUDITLOG_STATUS %s\n" % self.status)
+        r = self.run_verify("--expect-head", "@" + other, "--json")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('"TRUNCATED"', r.stdout)
+        self.assertIn('"source": "%s"' % other, r.stdout)
+
+    def test_explicit_runlog_without_status_is_an_error(self):
+        path = self.write_runlog()
+        r = self.run_verify("--expect-head", "@" + path)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("AUDITLOG_STATUS", r.stderr)
+
+    def test_malformed_status_in_runlog_is_an_error(self):
+        self.write_runlog("AUDITLOG_STATUS seq=7 head=zz\n")
+        self.assertEqual(self.run_verify().returncode, 2)
+
     def test_bad_flag_value(self):
         r = self.run_verify("--expect-head", "nope")
         self.assertEqual(r.returncode, 2)
