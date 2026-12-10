@@ -100,7 +100,7 @@ All figures describe **SentinelLog's own behaviour** (alarm latency, deadline mi
 
 *(Filled in before submission.)* SentinelLog is a hackathon prototype *aligned with* audit-trail principles. It is not a certified medical device or component.
 
-The detector thresholds (`ewma_alpha=0.05`, `z_thresh=5.0`, logged as a `CONFIG` record at start-up) were tuned on simulated sensor noise. In real use they would be calibrated for each device and sensor.
+The detector thresholds (`ewma_alpha=0.05`, `z_thresh=5.0`) were tuned on simulated sensor noise. In real use they would be calibrated for each device and sensor.
 
 ## How it was built
 
