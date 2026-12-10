@@ -18,7 +18,7 @@ echo "== test_core on QNX" | tee -a "$R/run.log"
 ssh $SSH_OPTS "$TARGET" '/tmp/test_core' 2>&1 | tee -a "$R/run.log"
 
 echo "== auditlogd smoke test" | tee -a "$R/run.log"
-ssh $SSH_OPTS "$TARGET" 'mkdir -p /data/sentinellog; rm -f /data/sentinellog/audit.log; /tmp/auditlogd -o /data/sentinellog/audit.log & sleep 1; ls -l /dev/auditlog; echo "watchdog|ALARM|alarm_id=1 value=9.8 z=5.2 latency_us=0" > /dev/auditlog; echo "watchdog|ALARM_CLEAR|alarm_id=1" > /dev/auditlog; cat /dev/auditlog' 2>&1 | tee -a "$R/run.log"
+ssh $SSH_OPTS "$TARGET" 'mkdir -p /data/sentinellog; rm -f /data/sentinellog/audit.log; nohup /tmp/auditlogd -o /data/sentinellog/audit.log >/tmp/auditlogd.out 2>&1 & sleep 1; ls -l /dev/auditlog; echo "watchdog|ALARM|alarm_id=1 value=9.8 z=5.2 latency_us=0" > /dev/auditlog; echo "watchdog|ALARM_CLEAR|alarm_id=1" > /dev/auditlog; cat /dev/auditlog' 2>&1 | tee -a "$R/run.log"
 # Record the chain head that auditlogd itself reports (SPEC section 3 status line "seq=<n> head=<hash>")
 # as "AUDITLOG_STATUS seq=<n> head=<hash>" in run.log. verify.py reads the last such line from the
 # run.log next to audit.log and compares the log's tail against it (catches tail truncation/rewrites).
@@ -33,6 +33,8 @@ else
 fi
 ssh $SSH_OPTS "$TARGET" 'pidin -p auditlogd' > "$R/pidin.txt" 2>&1
 scp $SSH_OPTS "$TARGET:/data/sentinellog/audit.log" "$R/audit.log" 2>&1 | tee -a "$R/run.log"
+# auditlogd runs detached (nohup, own stdout/stderr) so ssh does not hang; fetch its output for B.
+scp $SSH_OPTS "$TARGET:/tmp/auditlogd.out" "$R/auditlogd.out" 2>&1 | tee -a "$R/run.log"
 
 echo "== host verification" | tee -a "$R/run.log"
 python3 host/verify.py "$R/audit.log" --report "$R/report.html" 2>&1 | tee -a "$R/run.log"
