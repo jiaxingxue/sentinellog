@@ -2,6 +2,19 @@
 
 **Window: Thu Dec 10, W1/W2.** Gate: hello world and `test_core` run on QNX by **Thu 6 PM PT**.
 
+This file mirrors the **"Next laptop window"** section of the pinned issue #1 "Overnight queue". The Lead keeps both in sync.
+
+## needs-laptop items for this window
+
+- [ ] One-time setup: QNX Everywhere licence deployed, SDP 8.0 in `~/qnx800`, QEMU image boots and SSH works
+- [ ] `./scripts/build-qnx.sh` → `build.log` (does `qnx/auditlogd/auditlogd.c` compile? errors verbatim for B)
+- [ ] `./scripts/run-qemu-demo.sh` → `run.log` (`test_core` prints `23 passed, 0 failed`; `/dev/auditlog` exists)
+- [ ] `./scripts/collect-results.sh` and push `results/2026-12-10-w1/`
+- [ ] Host verifier says `CHAIN INTACT` on the QNX `audit.log`
+- [ ] Go/no-go for ML triage (go only if core + auditlogd are green on QNX)
+
+PRs labelled `needs-laptop` are added here as they open.
+
 Do these in WSL2 Ubuntu, not native Windows. Smart App Control can block `qcc.exe`.
 
 ## 0. One-time setup (skip what's done)
