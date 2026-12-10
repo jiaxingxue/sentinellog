@@ -2,6 +2,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "../al_store.h"
 #include <dirent.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -36,6 +37,9 @@ static void three_records(void) {
     al_store_append(&st, 300, "watchdog", "ALARM_CLEAR", "alarm_id=1");
     al_store_close(&st);
 }
+
+/* write() that stores only half of the buffer, like a disk that fills mid-record */
+static ssize_t short_write(int fd, const void *buf, size_t len) { return write(fd, buf, len / 2); }
 
 int main(void) {
     al_store st;
@@ -101,6 +105,20 @@ int main(void) {
     al_store_close(&st);
     CHECK(intact(1), "new chain verifies");
     free(buf);
+
+    /* 7. short write: partial bytes removed, chain rolled back, next append continues cleanly */
+    three_records();
+    n = file_size();
+    CHECK(al_store_open(&st, logp, 17) == 0 && st.chain.seq == 3, "open before short write");
+    al_store_write_fn = short_write;
+    CHECK(al_store_append(&st, 400, "watchdog", "ALARM", "alarm_id=9") == EIO, "short write reports EIO");
+    al_store_write_fn = write;
+    CHECK(file_size() == n && st.chain.seq == 3, "short write undone");
+    CHECK(al_store_append(&st, 410, "watchdog", "ALARM", "alarm_id=9") == 0, "append after short write");
+    al_store_close(&st);
+    CHECK(intact(4), "file verifies after short write");
+    CHECK(al_store_open(&st, logp, 18) == 0 && st.chain.seq == 4 && st.resume_rc == SL_RESUME_OK, "restart resumes, not renamed");
+    al_store_close(&st);
 
     printf("test_store: %d passed, %d failed\n", pass, fail);
     if (!fail) { char cmd[400]; snprintf(cmd, sizeof cmd, "rm -rf %s", dir); if (system(cmd) != 0) return 1; }

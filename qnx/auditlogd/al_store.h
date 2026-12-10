@@ -29,4 +29,8 @@ int al_store_open(al_store *st, const char *path, int pid);
 int al_store_append(al_store *st, uint64_t ts_ns, const char *src, const char *type, const char *msg);
 
 void al_store_close(al_store *st);
+
+/* Test hook: the write() used by al_store_append (default: POSIX write). */
+#include <sys/types.h>
+extern ssize_t (*al_store_write_fn)(int, const void *, size_t);
 #endif

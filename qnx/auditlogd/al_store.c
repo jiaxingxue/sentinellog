@@ -8,6 +8,8 @@
 #include <time.h>
 #include <unistd.h>
 
+ssize_t (*al_store_write_fn)(int, const void *, size_t) = write;
+
 static const char *base_name(const char *p) {
     const char *s = strrchr(p, '/');
     return s ? s + 1 : p;
@@ -66,16 +68,20 @@ int al_store_open(al_store *st, const char *path, int pid) {
 int al_store_append(al_store *st, uint64_t ts_ns, const char *src, const char *type, const char *msg) {
     char line[SL_MAX_LINE + 1];
     sl_chain before = st->chain;
+    off_t size_before;
     ssize_t w;
     int n;
     if (ts_ns < st->chain.last_ts_ns) ts_ns = st->chain.last_ts_ns;
     n = sl_chain_append(&st->chain, ts_ns, src, type, msg, line);
     if (n < 0) return EINVAL;
     line[n++] = '\n';
-    w = write(st->fd, line, (size_t)n);
+    size_before = lseek(st->fd, 0, SEEK_END);   /* O_APPEND: writes go to the end */
+    w = al_store_write_fn(st->fd, line, (size_t)n);
     if (w != n) {
-        /* Not (fully) written: roll the chain back so the next record links to what is on disk.
-         * A partial line is a torn tail, which the next start-up truncates. */
+        /* Not (fully) written: cut any partial bytes off and roll the chain back, so the file and
+         * the chain both end at the last complete record and the next append continues cleanly.
+         * If the truncate fails too, the partial line is a torn tail the next start-up repairs. */
+        if (w > 0 && size_before != (off_t)-1 && ftruncate(st->fd, size_before) == -1) { /* torn tail remains */ }
         st->chain = before;
         return EIO;
     }
