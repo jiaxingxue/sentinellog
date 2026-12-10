@@ -5,8 +5,9 @@
  * "<src>|<type>|<msg>\n" write per event (SPEC section 3).
  *
  * The alarm path must not depend on auditlogd (SPEC section 1). So the receive loop never does
- * I/O itself: it only copies event text into a fixed in-memory queue. A separate, lower-priority
- * writer thread drains the queue to the audit device, the metrics file and stdout:
+ * I/O itself: it only copies event text into fixed in-memory queues. Two lower-priority writer
+ * threads drain them: one owns the audit device, the other stdout and the metrics file, so a hung
+ * (not just dead) auditlogd can only back up audit events, never the visible alarm:
  *   - the audit device is opened with O_NONBLOCK, and a failed open or write is a dropped event;
  *   - if the queue is full, the alarm path drops the event and counts it (never waits);
  *   - once the audit device accepts writes again, the writer first records
@@ -18,7 +19,8 @@
  *                     samples in that window whose sampler woke more than one period late.
  *
  * Usage: watchdog [-a audit_path] [-m metrics.csv] [-c channel] [-A alpha] [-z z_on] [-Z z_off]
- *                 [-w warmup] [-S summary_every] [-P prio] [-W writer_prio]
+ *                 [-w warmup] [-S summary_every] [-P prio] [-W writer_prio] [-b]
+ *   -b  test hook: open the audit device without O_NONBLOCK (simulates a hung auditlogd on a FIFO)
  */
 #include "../../core/ewma.h"
 #include "../../platform/plat.h"
@@ -32,6 +34,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 #define WATCHDOG_PRIO 30   /* SPEC section 1: SCHED_FIFO 30 */
@@ -44,38 +47,77 @@ enum { Q_AUDIT = 0, Q_METRIC = 1, Q_CONSOLE = 2 };
 
 typedef struct { int kind; char text[Q_TEXT]; } q_item;
 
-static struct {
+/* A fixed queue drained by one writer thread. Two of them: QA feeds the audit device only, QO feeds
+ * the console and metrics.csv, so a hung auditlogd can back up audit events but never the visible
+ * alarm. Each mutex is held only for a bounded copy. */
+typedef struct {
     pthread_mutex_t mu;
     pthread_cond_t cv;
     q_item items[Q_LEN];
     unsigned head, count;
-    int stop;
-    unsigned long long dropped_audit_qfull, dropped_other_qfull;   /* guarded by mu */
-} Q = { PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER, {{0, {0}}}, 0, 0, 0, 0, 0 };
+    int stop, done;
+    unsigned long long dropped;   /* queue-full drops, guarded by mu */
+} wq;
+
+static wq QA, QO;
 
 static const char *audit_path = "/dev/auditlog";
 static const char *metrics_path = NULL;
 static int writer_prio = WRITER_PRIO;
+static int audit_blocking = 0;   /* -b test hook: open without O_NONBLOCK to simulate a hung auditlogd */
+
+static void wq_init(wq *q) {
+    memset(q, 0, sizeof *q);
+    pthread_mutex_init(&q->mu, NULL);
+    pthread_cond_init(&q->cv, NULL);
+}
 
 /* ---- alarm path side: never blocks on I/O ---- */
 
 static void q_push(int kind, const char *fmt, ...) {
+    wq *q = kind == Q_AUDIT ? &QA : &QO;
     va_list ap;
     q_item *it;
-    pthread_mutex_lock(&Q.mu);   /* held only for a bounded copy */
-    if (Q.count == Q_LEN) {
-        if (kind == Q_AUDIT) Q.dropped_audit_qfull++; else Q.dropped_other_qfull++;
-        pthread_mutex_unlock(&Q.mu);
+    pthread_mutex_lock(&q->mu);
+    if (q->count == Q_LEN) {   /* full: drop and count, never wait */
+        q->dropped++;
+        pthread_mutex_unlock(&q->mu);
         return;
     }
-    it = &Q.items[(Q.head + Q.count) % Q_LEN];
+    it = &q->items[(q->head + q->count) % Q_LEN];
     it->kind = kind;
     va_start(ap, fmt);
     vsnprintf(it->text, sizeof it->text, fmt, ap);
     va_end(ap);
-    Q.count++;
-    pthread_cond_signal(&Q.cv);
-    pthread_mutex_unlock(&Q.mu);
+    q->count++;
+    pthread_cond_signal(&q->cv);
+    pthread_mutex_unlock(&q->mu);
+}
+
+/* Writer side: take the next item; returns 0 once the queue is stopped and empty. */
+static int q_pop(wq *q, q_item *out) {
+    pthread_mutex_lock(&q->mu);
+    while (q->count == 0 && !q->stop) pthread_cond_wait(&q->cv, &q->mu);
+    if (q->count == 0) { pthread_mutex_unlock(&q->mu); return 0; }
+    *out = q->items[q->head];
+    q->head = (q->head + 1) % Q_LEN;
+    q->count--;
+    pthread_mutex_unlock(&q->mu);
+    return 1;
+}
+
+static void q_stop(wq *q) {
+    pthread_mutex_lock(&q->mu);
+    q->stop = 1;
+    pthread_cond_broadcast(&q->cv);
+    pthread_mutex_unlock(&q->mu);
+}
+
+static void q_mark_done(wq *q) {
+    pthread_mutex_lock(&q->mu);
+    q->done = 1;
+    pthread_cond_broadcast(&q->cv);
+    pthread_mutex_unlock(&q->mu);
 }
 
 /* ---- writer thread: all I/O happens here ---- */
@@ -83,7 +125,7 @@ static void q_push(int kind, const char *fmt, ...) {
 static int audit_fd = -1;
 static uint64_t next_retry_ns = 0;
 static unsigned long long gap_unavail = 0;     /* drops since the last AUDIT_GAP record */
-static unsigned long long gap_qfull_seen = 0;  /* Q.dropped_audit_qfull already reported */
+static unsigned long long gap_qfull_seen = 0;  /* QA.dropped already reported */
 static unsigned long long audit_written = 0, audit_dropped_total = 0;
 static FILE *metrics = NULL;
 
@@ -94,11 +136,11 @@ static int audit_write_raw(const char *line) {
     if (audit_fd == -1) {
         uint64_t now = plat_now_ns();
         if (now < next_retry_ns) return -1;
-        /* POSIX open(); O_NONBLOCK asks the device not to block. On QNX the write is still a
-         * synchronous MsgSend to auditlogd, which is why it runs on this thread and not the
-         * alarm path. QNX 8.0 Library Reference: open()
+        /* POSIX open() with O_NONBLOCK. The design does not rely on it: on QNX a write() to a
+         * resource manager is a message to auditlogd, so all audit I/O stays on this thread.
+         * QNX 8.0 Library Reference: open()
          * https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/o/open.html */
-        audit_fd = open(audit_path, O_WRONLY | O_NONBLOCK);
+        audit_fd = open(audit_path, audit_blocking ? O_WRONLY : (O_WRONLY | O_NONBLOCK));
         if (audit_fd == -1) { next_retry_ns = now + RETRY_NS; return -1; }
     }
     n = write(audit_fd, line, len);
@@ -112,9 +154,9 @@ static int audit_write_raw(const char *line) {
 
 static void audit_write(const char *line) {
     unsigned long long qfull;
-    pthread_mutex_lock(&Q.mu);
-    qfull = Q.dropped_audit_qfull;
-    pthread_mutex_unlock(&Q.mu);
+    pthread_mutex_lock(&QA.mu);
+    qfull = QA.dropped;
+    pthread_mutex_unlock(&QA.mu);
 
     if (gap_unavail || qfull != gap_qfull_seen) {
         char gap[128];
@@ -134,26 +176,26 @@ static void audit_write(const char *line) {
     else { gap_unavail++; audit_dropped_total++; }
 }
 
-static void *writer_main(void *arg) {
+static void *audit_main(void *arg) {   /* the only thread that touches the audit device */
     q_item it;
     (void)arg;
     if (plat_set_fifo(writer_prio) != 0)
-        plat_log(PLAT_WARN, "watchdog: writer SCHED_FIFO %d not permitted", writer_prio);
-    for (;;) {
-        pthread_mutex_lock(&Q.mu);
-        while (Q.count == 0 && !Q.stop) pthread_cond_wait(&Q.cv, &Q.mu);
-        if (Q.count == 0) { pthread_mutex_unlock(&Q.mu); break; }
-        it = Q.items[Q.head];
-        Q.head = (Q.head + 1) % Q_LEN;
-        Q.count--;
-        pthread_mutex_unlock(&Q.mu);
+        plat_log(PLAT_WARN, "watchdog: audit writer SCHED_FIFO %d not permitted", writer_prio);
+    while (q_pop(&QA, &it)) audit_write(it.text);
+    q_mark_done(&QA);
+    return NULL;
+}
 
-        switch (it.kind) {
-        case Q_AUDIT:   audit_write(it.text); break;
-        case Q_METRIC:  if (metrics) { fputs(it.text, metrics); fflush(metrics); } break;
-        case Q_CONSOLE: fputs(it.text, stdout); fflush(stdout); break;
-        }
+static void *other_main(void *arg) {   /* console alarm lines and metrics.csv */
+    q_item it;
+    (void)arg;
+    if (plat_set_fifo(writer_prio) != 0)
+        plat_log(PLAT_WARN, "watchdog: console writer SCHED_FIFO %d not permitted", writer_prio);
+    while (q_pop(&QO, &it)) {
+        if (it.kind == Q_METRIC) { if (metrics) { fputs(it.text, metrics); fflush(metrics); } }
+        else { fputs(it.text, stdout); fflush(stdout); }
     }
+    q_mark_done(&QO);
     return NULL;
 }
 
@@ -161,7 +203,7 @@ static void *writer_main(void *arg) {
 
 static void usage(void) {
     fprintf(stderr, "usage: watchdog [-a audit_path] [-m metrics.csv] [-c channel] [-A alpha] [-z z_on]\n"
-                    "                [-Z z_off] [-w warmup] [-S summary_every] [-P prio] [-W writer_prio]\n");
+                    "                [-Z z_off] [-w warmup] [-S summary_every] [-P prio] [-W writer_prio] [-b]\n");
 }
 
 int main(int argc, char **argv) {
@@ -170,7 +212,9 @@ int main(int argc, char **argv) {
     unsigned warmup = 50, summary_every = 100;
     int prio = WATCHDOG_PRIO, opt, n;
     plat_chan *ch;
-    pthread_t writer;
+    pthread_t audit_thr, other_thr;
+    struct timespec deadline;
+    int audit_done;
     sl_ewma det;
     sl_sample_msg m;
     /* per-summary window */
@@ -180,9 +224,10 @@ int main(int argc, char **argv) {
     unsigned long long samples = 0, alarms = 0, misses = 0, bad_msgs = 0, lost = 0, last_seq = 0;
     unsigned alarm_id = 0;
 
-    while ((opt = getopt(argc, argv, "a:m:c:A:z:Z:w:S:P:W:h")) != -1) {
+    while ((opt = getopt(argc, argv, "a:bm:c:A:z:Z:w:S:P:W:h")) != -1) {
         switch (opt) {
         case 'a': audit_path = optarg; break;
+        case 'b': audit_blocking = 1; break;
         case 'm': metrics_path = optarg; break;
         case 'c': chan_name = optarg; break;
         case 'A': alpha = strtod(optarg, NULL); break;
@@ -210,8 +255,11 @@ int main(int argc, char **argv) {
         plat_log(PLAT_ERR, "watchdog: cannot attach channel '%s': %s", chan_name, strerror(errno));
         return 1;
     }
-    if (pthread_create(&writer, NULL, writer_main, NULL) != 0) {
-        plat_log(PLAT_ERR, "watchdog: cannot start writer thread");
+    wq_init(&QA);
+    wq_init(&QO);
+    if (pthread_create(&audit_thr, NULL, audit_main, NULL) != 0 ||
+        pthread_create(&other_thr, NULL, other_main, NULL) != 0) {
+        plat_log(PLAT_ERR, "watchdog: cannot start writer threads");
         return 1;
     }
     if (plat_set_fifo(prio) != 0)
@@ -272,21 +320,33 @@ int main(int argc, char **argv) {
         q_push(Q_METRIC, "%llu,deadline_miss,%u\n", (unsigned long long)plat_wall_ns(), win_miss);
     }
 
-    pthread_mutex_lock(&Q.mu);
-    Q.stop = 1;
-    pthread_cond_signal(&Q.cv);
-    pthread_mutex_unlock(&Q.mu);
-    pthread_join(writer, NULL);
-
+    q_stop(&QO);
+    pthread_join(other_thr, NULL);
     plat_chan_close(ch);
     if (metrics) fclose(metrics);
+
+    /* Give the audit writer 2 s to drain. If auditlogd is hung, exit without it rather than hang. */
+    q_stop(&QA);
+    clock_gettime(CLOCK_REALTIME, &deadline);
+    deadline.tv_sec += 2;
+    pthread_mutex_lock(&QA.mu);
+    while (!QA.done && pthread_cond_timedwait(&QA.cv, &QA.mu, &deadline) == 0) {}
+    audit_done = QA.done;
+    pthread_mutex_unlock(&QA.mu);
+
+    plat_log(PLAT_INFO, "watchdog: done samples=%llu lost=%llu alarms=%llu deadline_miss=%llu bad_msgs=%llu "
+             "console_queue_full=%llu", samples, lost, alarms, misses, bad_msgs, QO.dropped);
+    if (!audit_done) {
+        plat_log(PLAT_WARN, "watchdog: audit device blocked; exiting with %u audit events still queued "
+                 "(audit_queue_full=%llu)", QA.count, QA.dropped);
+        _exit(0);   /* the audit thread is stuck in write(); do not join it */
+    }
+    pthread_join(audit_thr, NULL);
     if (audit_fd != -1) close(audit_fd);
-    plat_log(PLAT_INFO, "watchdog: done samples=%llu lost=%llu alarms=%llu deadline_miss=%llu "
-             "audit_written=%llu audit_dropped=%llu queue_full_dropped=%llu bad_msgs=%llu",
-             samples, lost, alarms, misses, audit_written,
-             audit_dropped_total + Q.dropped_audit_qfull, Q.dropped_audit_qfull + Q.dropped_other_qfull, bad_msgs);
-    if (gap_unavail || Q.dropped_audit_qfull != gap_qfull_seen)
+    plat_log(PLAT_INFO, "watchdog: audit_written=%llu audit_dropped=%llu (queue_full=%llu)",
+             audit_written, audit_dropped_total + QA.dropped, QA.dropped);
+    if (gap_unavail || QA.dropped != gap_qfull_seen)
         plat_log(PLAT_WARN, "watchdog: %llu audit events dropped at exit could not be recorded as AUDIT_GAP",
-                 gap_unavail + (Q.dropped_audit_qfull - gap_qfull_seen));
+                 gap_unavail + (QA.dropped - gap_qfull_seen));
     return 0;
 }

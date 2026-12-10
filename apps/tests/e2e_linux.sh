@@ -49,4 +49,19 @@ python3 host/verify.py "$OUT/audit2.log" > "$OUT/verify2.txt" || { cat "$OUT/ver
 grep -q '"type":"AUDIT_GAP","msg":"dropped=[1-9][0-9]* reason=auditlogd_unavailable"' "$OUT/audit2.log" \
                                                      || fail "scenario 2: no AUDIT_GAP record"
 echo "e2e scenario 2 OK: alarm fired with the audit log down; $(grep -o 'dropped=[0-9]*' "$OUT/audit2.log" | head -1) recorded as AUDIT_GAP"
+
+# ---- Scenario 3: auditlogd stand-in hung (reader attached but never reads; blocking writes) ----
+# -b opens the FIFO without O_NONBLOCK and -S 1 floods it, so the audit writer blocks once the pipe
+# buffer is full. The console ALARM must still appear, and the watchdog must still exit.
+rm -f "$FIFO"; mkfifo "$FIFO"
+sleep 30 < "$FIFO" &
+HUNG=$!
+"$B/watchdog" -c "$CHAN" -a "$FIFO" -b -S 1 > "$OUT/watchdog3.out" 2> "$OUT/watchdog3.err" &
+WD=$!
+"$B/sensor_sim" -c "$CHAN" -n 1500 -p 1000 -s 7 -F 800:40:2.0 2> "$OUT/sensor_sim3.err"
+wait $WD || fail "scenario 3: watchdog exited non-zero"
+kill $HUNG 2>/dev/null || true; wait $HUNG 2>/dev/null || true
+grep -q '^ALARM alarm_id=[0-9]* seq=800 ' "$OUT/watchdog3.out" || fail "scenario 3: alarm not shown while the audit device was hung"
+grep -q 'audit device blocked' "$OUT/watchdog3.err"  || fail "scenario 3: audit writer was never blocked (test did not exercise a hang)"
+echo "e2e scenario 3 OK: alarm shown on time with the audit device hung"
 rm -f "$FIFO"

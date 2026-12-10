@@ -120,7 +120,13 @@ void plat_log(int level, const char *fmt, ...) {
  * so plat_send() returns as soon as the server has the bytes (plat.h contract). */
 #define SL_CHAN_MSG_TYPE ((uint16_t)(_IO_MAX + 0x53))
 
-typedef struct { uint16_t type; uint16_t reserved; uint32_t len; } chan_hdr;
+/* Wire header. It is a union with struct _pulse so that a pulse delivered into it by
+ * MsgReceivev() fits whole (scoid sits past the first 8 bytes). Both ends send and receive
+ * sizeof(chan_hdr) bytes of header, so the payload offset matches. */
+typedef union {
+    struct { uint16_t type; uint16_t reserved; uint32_t len; } m;
+    struct _pulse pulse;
+} chan_hdr;
 
 struct plat_chan {
     name_attach_t *att;   /* server end */
@@ -163,9 +169,9 @@ int plat_send(plat_chan *c, const void *buf, size_t len) {
     iov_t siov[2];
     if (!c || c->coid == -1) { errno = EINVAL; return -1; }
     if (len > PLAT_CHAN_MAX) { errno = EMSGSIZE; return -1; }
-    h.type = SL_CHAN_MSG_TYPE;
-    h.reserved = 0;
-    h.len = (uint32_t)len;
+    memset(&h, 0, sizeof h);
+    h.m.type = SL_CHAN_MSG_TYPE;
+    h.m.len = (uint32_t)len;
     SETIOV(&siov[0], &h, sizeof h);
     SETIOV(&siov[1], buf, len);
     /* Blocks until the server's MsgReply(); no reply data. Retries on EINTR. */
@@ -186,22 +192,22 @@ int plat_recv(plat_chan *c, void *buf, size_t cap) {
         SETIOV(&riov[1], buf, cap);
         rcvid = MsgReceivev(c->att->chid, riov, 2, &info);
         if (rcvid == -1) { if (errno == EINTR) continue; return -1; }
-        if (rcvid == 0) {   /* a pulse; the header overlays struct _pulse's leading type field */
-            struct _pulse *p = (struct _pulse *)(void *)&h;
+        if (rcvid == 0) {   /* a pulse, received whole into the union */
             /* name_attach() page: a client that goes away leaves a disconnect pulse; detach its scoid. */
-            if (p->code == _PULSE_CODE_DISCONNECT) ConnectDetach(p->scoid);
+            if (h.pulse.code == _PULSE_CODE_DISCONNECT) ConnectDetach(h.pulse.scoid);
             continue;
         }
-        if (info.msglen < sizeof h) { MsgError(rcvid, EINVAL); continue; }
-        if (h.type == _IO_CONNECT) { MsgReply(rcvid, EOK, NULL, 0); continue; }   /* from name_open() */
-        if (h.type <= _IO_MAX || h.type != SL_CHAN_MSG_TYPE) { MsgError(rcvid, ENOSYS); continue; }
-        if (h.len > cap || info.srcmsglen > sizeof h + cap) {
+        if (info.msglen < sizeof h.m) { MsgError(rcvid, EINVAL); continue; }
+        if (h.m.type == _IO_CONNECT) { MsgReply(rcvid, EOK, NULL, 0); continue; }   /* from name_open() */
+        if (h.m.type != SL_CHAN_MSG_TYPE) { MsgError(rcvid, ENOSYS); continue; }    /* incl. 0.._IO_MAX */
+        if (h.m.len > cap || info.srcmsglen > sizeof h + cap) {
             MsgError(rcvid, EMSGSIZE);   /* plat.h: oversize message is discarded */
             errno = EMSGSIZE;
             return -1;
         }
+        if (info.msglen != sizeof h + h.m.len) { MsgError(rcvid, EINVAL); continue; }   /* length lies */
         MsgReply(rcvid, EOK, NULL, 0);   /* reply at once: sender unblocks before we process */
-        return (int)h.len;
+        return (int)h.m.len;
     }
 }
 
