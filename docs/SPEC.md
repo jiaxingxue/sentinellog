@@ -73,7 +73,7 @@ QNX-specific calls live **only** in `plat_qnx.c` and `qnx/auditlogd/`. Everythin
 | `plat_set_fifo(prio)` | `pthread_setschedparam(SCHED_FIFO)` | best-effort, and ignored if not permitted |
 | `plat_periodic_start(period_ns)` / `plat_periodic_wait()` | `timer_create` + `SIGEV_PULSE_INIT` → `MsgReceivePulse` | `clock_nanosleep(TIMER_ABSTIME)` |
 | `plat_chan_server(name)` / `plat_chan_connect(name)` | `name_attach` / `name_open` | UNIX datagram socket at `/tmp/sentinellog-<name>` |
-| `plat_send(ch, buf, len)` / `plat_recv(...)` | `MsgSend`/`MsgReceive`/`MsgReply` | `sendto`/`recvfrom` |
+| `plat_send(ch, buf, len)` / `plat_recv(...)` | `MsgSend`/`MsgReceive`/`MsgReply` | `send`/`recvmsg` (`recvmsg` detects truncation via `MSG_TRUNC`) |
 | `plat_chan_close(ch)` | `name_detach` / `name_close` | `close` (server end also removes the socket path) |
 | `PLAT_CHAN_MAX` (512 bytes) | max message size; larger sends and too-small receive buffers fail with `EMSGSIZE` | same |
 | `plat_log(level, fmt, ...)` | `slogf` (slog2) | stderr |
