@@ -16,12 +16,25 @@ int      plat_periodic_start(uint64_t period_ns); /* 0 ok */
 int      plat_periodic_wait(void);
 void     plat_log(int level, const char *fmt, ...);
 
-/* Message channels (TODO agent B / lead): name_attach/MsgSend on QNX, UNIX datagram sockets on POSIX.
- * typedef struct plat_chan plat_chan;
- * plat_chan *plat_chan_server(const char *name);
- * plat_chan *plat_chan_connect(const char *name);
- * int plat_send(plat_chan *c, const void *buf, size_t len);
- * int plat_recv(plat_chan *c, void *buf, size_t cap);   // returns bytes or -1
- */
+/* Message channels (docs/SPEC.md section 4). One-way, message-oriented, one message per call.
+ * QNX:   name_attach()/name_open() + MsgSend()/MsgReceive()/MsgReply()  (plat_qnx.c, agent B)
+ * POSIX: UNIX datagram socket bound at /tmp/sentinellog-<name>        (plat_posix.c, dev only)
+ * name: 1-31 chars of [A-Za-z0-9_.-]. Messages are at most PLAT_CHAN_MAX bytes.
+ * On QNX the server replies to each message as soon as it is received, so plat_send() returns
+ * once the server has the message; on POSIX it returns once the kernel has queued it. */
+#define PLAT_CHAN_MAX 512
+
+typedef struct plat_chan plat_chan;
+
+plat_chan *plat_chan_server(const char *name);  /* NULL on error (errno set) */
+plat_chan *plat_chan_connect(const char *name); /* NULL if no server is attached yet (errno set) */
+/* Client side. 0 ok, -1 error (errno set; EMSGSIZE if len > PLAT_CHAN_MAX, ECONNREFUSED/ENOENT if
+ * the server is gone). Blocks while the server's queue is full. */
+int  plat_send(plat_chan *c, const void *buf, size_t len);
+/* Server side. Blocks for the next message. Returns its length, or -1 (errno set; EMSGSIZE if the
+ * message did not fit in cap, in which case it is discarded). Retries on EINTR. */
+int  plat_recv(plat_chan *c, void *buf, size_t cap);
+/* Closes either end. Closing the server end removes the name. NULL is ignored. */
+void plat_chan_close(plat_chan *c);
 
 #endif
