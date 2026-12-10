@@ -53,7 +53,7 @@ Each record's `hash` is SHA-256 of its own body, and the body includes `prev`, t
 
 `host/verify.py` reports the first line where any of these checks fails.
 
-**Limit: the end of the log.** The chain alone can't tell that the newest records were cut off, or that the tail was rewritten from some point onward (the attacker can recompute the hashes, since there is no secret). To catch that, compare the log's last hash with a head recorded elsewhere: `cat /dev/auditlog` prints `seq=<n> head=<hash>` (SPEC §3), and `verify.py --expect-head` is being added by the Host role. Periodic signing of the head is listed as future work.
+**Limit: the end of the log.** The chain alone can't tell that the newest records were cut off, or that the tail was rewritten from some point onward (the attacker can recompute the hashes, since there is no secret). To catch that, compare the log's last hash with a head recorded elsewhere: `cat /dev/auditlog` prints `seq=<n> head=<hash>` (SPEC §3), and `scripts/run-qemu-demo.sh` records that line in `run.log` as `AUDITLOG_STATUS seq=<n> head=<hash>` after the last write. `host/verify.py` then checks the log's end against it automatically when `run.log` sits next to `audit.log` (output ends with `head check: against <file>`), or explicitly with `--expect-head`. The QNX side of this is not yet verified (needs-laptop). Periodic signing of the head is listed as future work.
 
 ## 3. One alarm, end to end
 
