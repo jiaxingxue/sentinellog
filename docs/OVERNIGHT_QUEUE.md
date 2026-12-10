@@ -1,4 +1,6 @@
-# Overnight queue (post as a pinned GitHub issue; update every night)
+# Overnight queue
+
+**This is the seed for the pinned GitHub issue "Overnight queue".** The coordinator creates and pins the issue and keeps it updated. **The issue is the live version; this file is only the starting snapshot.**
 
 ## Thu Dec 10, early morning → W1
 

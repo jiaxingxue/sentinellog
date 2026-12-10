@@ -428,6 +428,8 @@ AI coding assistants are useful for the long resource-manager boilerplate. Make 
 
 ---
 
+> **Update (Dec 10):** this project runs through a **coordinator agent**, which creates and directs the subagents. See `docs/COORDINATOR.md` for the operating model and the kickoff prompt. Where §C.3–C.7 below say to start sessions or paste briefs by hand, the coordinator does that now. The roles, rules and schedule are unchanged.
+
 ## C. Action Plan v3: Cloud Multi-Agent Build (Dec 10 → Tue Dec 15, 11:00 AM PT)
 
 **Internal deadline: submit Monday, Dec 14, by 9:00 PM PT.**

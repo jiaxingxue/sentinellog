@@ -1,4 +1,6 @@
-# Agent briefs (paste into each cloud session)
+# Agent briefs
+
+**Operating model:** the coordinator (see `docs/COORDINATOR.md`) creates one subagent thread per role below. It gives each one the common paragraph, the role's row, and the role's tasks from the pinned "Overnight queue" issue. Chris does not start these threads by hand.
 
 ## Common paragraph (give to EVERY agent first)
 
@@ -7,6 +9,7 @@
 > - **Target:** QNX SDP 8.0 on QEMU x86_64. **Toolchain:** `qcc -Vgcc_ntox86_64`.
 > - **Read `docs/SPEC.md` first. It is the contract.** Only Chris approves changes to it.
 > - **Read `docs/PLAN.md` for the hackathon rules, schedule and submission checklist.**
+> - **You report to the coordinator.** Take tasks from the pinned GitHub issue "Overnight queue", and end each work session with a status: done / in progress / blocked / needs-laptop.
 > - **No QNX SDK exists in this environment.** QNX code must use only documented QNX 8.0 APIs, with a comment citing the doc page. Chris compiles it in laptop windows, and the outputs arrive in `results/YYYY-MM-DD-wN/`.
 >
 > **Rules:**
