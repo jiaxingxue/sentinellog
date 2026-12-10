@@ -9,12 +9,22 @@ Usage:
   python3 host/verify.py results/<run>/audit.log
   python3 host/verify.py results/<run>/audit.log --report report.html
   python3 host/verify.py results/<run>/audit.log --json
+  python3 host/verify.py audit.log --expect-head "seq=42 head=<64 hex>"
+  python3 host/verify.py audit.log --expect-head @results/<run>/run.log
+--expect-head takes the status line read from /dev/auditlog (SPEC section 3),
+or just the 64-hex head hash, or @FILE to use the last line of FILE that starts
+"AUDITLOG_STATUS " (written to run.log at the end of a run). Without the flag,
+a run.log next to the log is used the same way if it has such a line
+(--no-expect-head turns that off). It catches what the chain alone cannot: records
+deleted or rewritten at the END of the log. Record that line somewhere the
+attacker can't change (e.g. the run log) before handing the file over.
 Exit code: 0 = chain intact, 1 = problems found, 2 = file error.
 """
 import argparse
 import hashlib
 import html
 import json
+import os
 import re
 import sys
 
@@ -80,6 +90,54 @@ def verify(lines):
         expected_seq = rec["seq"] + 1
         last_ts = rec["ts_ns"]
     return records, problems
+
+
+HEAD_RE = re.compile(r"^\s*(?:seq=(\d+)\s+)?(?:head=)?([0-9a-fA-F]{64})\s*$")
+
+
+def parse_head(text):
+    """Parse 'seq=<n> head=<hash>' (the /dev/auditlog status line) or a bare
+    hash. Returns (seq or None, hash) or raises ValueError."""
+    m = HEAD_RE.match(text)
+    if not m:
+        raise ValueError("expected 'seq=<n> head=<64 hex>' or a 64-hex hash")
+    return (int(m.group(1)) if m.group(1) else None), m.group(2).lower()
+
+
+STATUS_PREFIX = "AUDITLOG_STATUS "
+
+
+def head_from_runlog(path):
+    """Last 'AUDITLOG_STATUS seq=<n> head=<hash>' line in a run.log, parsed.
+    Returns None if the file has no such line; raises ValueError if the last
+    one is malformed (a damaged anchor must not be silently ignored)."""
+    found = None
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            if line.startswith(STATUS_PREFIX):
+                found = line[len(STATUS_PREFIX):]
+    if found is None:
+        return None
+    return parse_head(found)
+
+
+def check_head(records, expected_seq, expected_hash):
+    """Compare the log's last record with an independently recorded head.
+    Returns a list of problems (empty if they match)."""
+    last = records[-1] if records else None
+    got_seq = last["seq"] if last else 0
+    got_hash = last["hash"] if last else GENESIS
+    where = {"line": last["line"], "seq": got_seq} if last else {"line": None}
+    probs = []
+    if expected_seq is not None and got_seq != expected_seq:
+        kind = "TRUNCATED" if got_seq < expected_seq else "EXTRA_RECORDS"
+        probs.append(dict(where, kind=kind, detail="log ends at seq %d but the recorded head is seq %d"
+                                                     % (got_seq, expected_seq)))
+    if got_hash != expected_hash:
+        probs.append(dict(where, kind="HEAD_MISMATCH",
+                          detail="last record's hash does not match the recorded head "
+                                 "(records at the end were deleted, added or rewritten)"))
+    return probs
 
 
 def kv(msg):
@@ -182,7 +240,28 @@ def main(argv=None):
     ap.add_argument("log")
     ap.add_argument("--report", help="write an HTML report to this path")
     ap.add_argument("--json", action="store_true", help="print the result as JSON")
+    ap.add_argument("--expect-head", metavar="STATUS",
+                    help="'seq=<n> head=<hash>' from /dev/auditlog, a bare hash, or @run.log; "
+                         "default: run.log next to the log, if it has an AUDITLOG_STATUS line")
+    ap.add_argument("--no-expect-head", action="store_true", help="do not look for run.log")
     a = ap.parse_args(argv)
+    expected, head_src = None, None
+    try:
+        if a.expect_head is not None and a.expect_head.startswith("@"):
+            head_src = a.expect_head[1:]
+            expected = head_from_runlog(head_src)
+            if expected is None:
+                raise ValueError("no line starting %r in %s" % (STATUS_PREFIX, head_src))
+        elif a.expect_head is not None:
+            head_src, expected = "command line", parse_head(a.expect_head)
+        elif not a.no_expect_head:
+            sib = os.path.join(os.path.dirname(os.path.abspath(a.log)), "run.log")
+            if os.path.exists(sib):
+                expected = head_from_runlog(sib)
+                head_src = sib if expected else None
+    except (OSError, ValueError) as e:
+        print("error: --expect-head: %s" % e, file=sys.stderr)
+        return 2
     try:
         with open(a.log, encoding="utf-8") as f:
             lines = f.readlines()
@@ -190,12 +269,16 @@ def main(argv=None):
         print("error: %s" % e, file=sys.stderr)
         return 2
     records, problems = verify(lines)
+    if expected is not None:
+        problems += check_head(records, *expected)
     summary = summarize(records)
     if a.report:
         with open(a.report, "w", encoding="utf-8") as f:
             f.write(html_report(a.log, records, problems, summary))
     if a.json:
-        print(json.dumps({"ok": not problems, "summary": summary, "problems": problems}, indent=2))
+        out = {"ok": not problems, "summary": summary, "problems": problems}
+        out["head_check"] = None if expected is None else {"source": head_src, "seq": expected[0], "head": expected[1]}
+        print(json.dumps(out, indent=2))
     else:
         if problems:
             print("CHAIN BROKEN: %d problem(s)" % len(problems))
@@ -203,6 +286,8 @@ def main(argv=None):
                 print("  line %s seq %s: %s - %s" % (p.get("line"), p.get("seq", "?"), p["kind"], p["detail"]))
         else:
             print("CHAIN INTACT: %d records, head %s" % (summary["records"], summary["head"]))
+        print("head check: %s" % ("against %s" % head_src if expected is not None
+                                   else "not done (no --expect-head and no AUDITLOG_STATUS in run.log)"))
     return 0 if not problems else 1
 
 
