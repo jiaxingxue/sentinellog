@@ -48,10 +48,12 @@ flowchart LR
 Each record's `hash` is SHA-256 of its own body, and the body includes `prev`, the previous record's hash (SPEC §2). So:
 
 - **Edit** a record and its hash no longer matches its body.
-- **Delete** a record and the next record's `prev` no longer matches, and `seq` jumps.
+- **Delete** a record (other than the newest) and the next record's `prev` no longer matches, and `seq` jumps.
 - **Reorder** records and `seq` and `prev` both break.
 
 `host/verify.py` reports the first line where any of these checks fails.
+
+**Limit: the end of the log.** The chain alone can't tell that the newest records were cut off, or that the tail was rewritten from some point onward (the attacker can recompute the hashes, since there is no secret). To catch that, compare the log's last hash with a head recorded elsewhere: `cat /dev/auditlog` prints `seq=<n> head=<hash>` (SPEC §3), and `verify.py --expect-head` is being added by the Host role. Periodic signing of the head is listed as future work.
 
 ## 3. One alarm, end to end
 

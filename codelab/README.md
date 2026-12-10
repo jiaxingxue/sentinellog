@@ -17,7 +17,7 @@
 
 ## What you'll build
 
-A small QNX 8.0 **resource manager** that registers `/dev/auditlog`. Any process can `write()` a one-line event to it, and the resource manager appends it to a log as a **SHA-256 hash-chained JSON record**. If anyone edits, deletes or reorders a line afterwards, a short Python script on the host finds the exact line.
+A small QNX 8.0 **resource manager** that registers `/dev/auditlog`. Any process can `write()` a one-line event to it, and the resource manager appends it to a log as a **SHA-256 hash-chained JSON record**. If anyone edits, deletes or reorders an earlier line afterwards, a short Python script on the host finds the exact line.
 
 ## What you'll learn
 
@@ -54,7 +54,7 @@ The problem (trustworthy audit trails for medical devices), the final architectu
 
 - One JSON line per record: `seq, ts_ns, src, type, msg, prev, hash` (SPEC §2).
 - `hash = SHA-256(body)`, and `prev` is the previous record's `hash`.
-- Show the chain diagram, and explain why edits, deletions and reordering each break it.
+- Show the chain diagram, and explain why edits, deletions and reordering each break it, and the one thing it can't catch alone: truncating the tail. Comparing with the head from `cat /dev/auditlog` covers that.
 - Source: `core/hashchain.c`, `core/sha256.c` (portable C99, no QNX calls).
 
 ### 4. Try the chain on your host first (5 min)

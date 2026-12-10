@@ -21,7 +21,7 @@ I come from banking, data analytics and compliance. In those worlds, an audit tr
 SentinelLog watches a simulated medical sensor (for example, a medication fridge temperature) and keeps a tamper-evident record of what happened.
 
 - **Real-time watchdog.** A sampler runs every 10 ms as a `SCHED_FIFO` task, woken by a timer pulse. An EWMA/z-score detector raises an alarm in the same period. In our runs, alarm latency was `[TBD: from results/…/metrics.csv]`, with `[TBD]` deadline misses while a CPU-load process was running.
-- **`/dev/auditlog`.** A QNX resource manager that any process can `write()` to. Each event becomes a SHA-256 hash-chained JSON record, so any edit, deletion or reordering can be detected.
+- **`/dev/auditlog`.** A QNX resource manager that any process can `write()` to. Each event becomes a SHA-256 hash-chained JSON record, so editing, deleting or reordering any record before the newest one is detected. Cutting off the newest records is caught by comparing against the last known chain head (`verify.py --expect-head`, in progress `[TBD: once merged]`).
 - **Isolation.** The alarm path never waits on the logger. If `auditlogd` is killed, alarms keep firing, and the watchdog records how many audit writes it dropped (`AUDIT_GAP`). `[TBD: confirm with a QNX run]`
 - **Host verifier.** `host/verify.py` checks every hash and link, points to the exact line that was tampered with, and writes an HTML report.
 
