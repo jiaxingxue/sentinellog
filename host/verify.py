@@ -9,6 +9,11 @@ Usage:
   python3 host/verify.py results/<run>/audit.log
   python3 host/verify.py results/<run>/audit.log --report report.html
   python3 host/verify.py results/<run>/audit.log --json
+  python3 host/verify.py audit.log --expect-head "seq=42 head=<64 hex>"
+--expect-head takes the status line read from /dev/auditlog (SPEC section 3),
+or just the 64-hex head hash. It catches what the chain alone cannot: records
+deleted or rewritten at the END of the log. Record that line somewhere the
+attacker can't change (e.g. the run log) before handing the file over.
 Exit code: 0 = chain intact, 1 = problems found, 2 = file error.
 """
 import argparse
@@ -80,6 +85,37 @@ def verify(lines):
         expected_seq = rec["seq"] + 1
         last_ts = rec["ts_ns"]
     return records, problems
+
+
+HEAD_RE = re.compile(r"^\s*(?:seq=(\d+)\s+)?(?:head=)?([0-9a-fA-F]{64})\s*$")
+
+
+def parse_head(text):
+    """Parse 'seq=<n> head=<hash>' (the /dev/auditlog status line) or a bare
+    hash. Returns (seq or None, hash) or raises ValueError."""
+    m = HEAD_RE.match(text)
+    if not m:
+        raise ValueError("expected 'seq=<n> head=<64 hex>' or a 64-hex hash")
+    return (int(m.group(1)) if m.group(1) else None), m.group(2).lower()
+
+
+def check_head(records, expected_seq, expected_hash):
+    """Compare the log's last record with an independently recorded head.
+    Returns a list of problems (empty if they match)."""
+    last = records[-1] if records else None
+    got_seq = last["seq"] if last else 0
+    got_hash = last["hash"] if last else GENESIS
+    where = {"line": last["line"], "seq": got_seq} if last else {"line": None}
+    probs = []
+    if expected_seq is not None and got_seq != expected_seq:
+        kind = "TRUNCATED" if got_seq < expected_seq else "EXTRA_RECORDS"
+        probs.append(dict(where, kind=kind, detail="log ends at seq %d but the recorded head is seq %d"
+                                                     % (got_seq, expected_seq)))
+    if got_hash != expected_hash:
+        probs.append(dict(where, kind="HEAD_MISMATCH",
+                          detail="last record's hash does not match the recorded head "
+                                 "(records at the end were deleted, added or rewritten)"))
+    return probs
 
 
 def kv(msg):
@@ -182,7 +218,16 @@ def main(argv=None):
     ap.add_argument("log")
     ap.add_argument("--report", help="write an HTML report to this path")
     ap.add_argument("--json", action="store_true", help="print the result as JSON")
+    ap.add_argument("--expect-head", metavar="STATUS",
+                    help="'seq=<n> head=<hash>' from /dev/auditlog (or a bare hash) the log must end at")
     a = ap.parse_args(argv)
+    expected = None
+    if a.expect_head is not None:
+        try:
+            expected = parse_head(a.expect_head)
+        except ValueError as e:
+            print("error: --expect-head: %s" % e, file=sys.stderr)
+            return 2
     try:
         with open(a.log, encoding="utf-8") as f:
             lines = f.readlines()
@@ -190,6 +235,8 @@ def main(argv=None):
         print("error: %s" % e, file=sys.stderr)
         return 2
     records, problems = verify(lines)
+    if expected is not None:
+        problems += check_head(records, *expected)
     summary = summarize(records)
     if a.report:
         with open(a.report, "w", encoding="utf-8") as f:
