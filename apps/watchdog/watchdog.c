@@ -218,8 +218,9 @@ int main(int argc, char **argv) {
     sl_ewma det;
     sl_sample_msg m;
     /* per-summary window */
-    unsigned win_n = 0, win_miss = 0;
+    unsigned win_n = 0, win_miss = 0, invalid_seen = 0;
     double win_sum = 0.0, win_maxz = 0.0;
+    unsigned win_valid = 0;   /* samples in the window that the detector accepted (finite) */
     /* run totals */
     unsigned long long samples = 0, alarms = 0, misses = 0, bad_msgs = 0, lost = 0, last_seq = 0;
     unsigned alarm_id = 0;
@@ -266,7 +267,7 @@ int main(int argc, char **argv) {
         plat_log(PLAT_WARN, "watchdog: SCHED_FIFO %d not permitted, running at default priority", prio);
 
     sl_ewma_init(&det, alpha, z_on, z_off, warmup);
-    q_push(Q_AUDIT, "watchdog|CONFIG|ewma_alpha=%.3f z_thresh=%.1f z_clear=%.1f warmup=%u\n", alpha, z_on, z_off, warmup);
+    q_push(Q_AUDIT, "watchdog|CONFIG|ewma_alpha=%g z_thresh=%.1f z_clear=%.1f warmup=%u\n", alpha, z_on, z_off, warmup);
     q_push(Q_AUDIT, "watchdog|CONFIG|triage=off\n");   /* SPEC section 7.4: mode recorded once at start-up */
     plat_log(PLAT_INFO, "watchdog: listening on '%s', audit=%s", chan_name, audit_path);
 
@@ -304,19 +305,20 @@ int main(int argc, char **argv) {
         }
 
         win_n++;
-        win_sum += m.value;
-        if (det.n > det.warmup && fabs(z) > win_maxz) win_maxz = fabs(z);   /* skip warm-up z */
+        if (isfinite(m.value)) { win_sum += m.value; win_valid++; }   /* NaN/Inf: counted in invalid= */
+        if (det.n > det.warmup && isfinite(z) && fabs(z) > win_maxz) win_maxz = fabs(z);   /* skip warm-up z */
         if (win_n == summary_every) {
-            q_push(Q_AUDIT, "watchdog|SAMPLE_SUMMARY|n=%u mean=%.2f max_z=%.1f deadline_miss=%u\n",
-                   win_n, win_sum / win_n, win_maxz, win_miss);
+            q_push(Q_AUDIT, "watchdog|SAMPLE_SUMMARY|n=%u mean=%.2f max_z=%.1f deadline_miss=%u invalid=%u\n",
+                   win_n, win_valid ? win_sum / win_valid : 0.0, win_maxz, win_miss, det.n_invalid - invalid_seen);
+            invalid_seen = det.n_invalid;
             q_push(Q_METRIC, "%llu,deadline_miss,%u\n", (unsigned long long)plat_wall_ns(), win_miss);
-            win_n = 0; win_sum = 0.0; win_maxz = 0.0; win_miss = 0;
+            win_n = 0; win_valid = 0; win_sum = 0.0; win_maxz = 0.0; win_miss = 0;
         }
     }
 
     if (win_n) {
-        q_push(Q_AUDIT, "watchdog|SAMPLE_SUMMARY|n=%u mean=%.2f max_z=%.1f deadline_miss=%u\n",
-               win_n, win_sum / win_n, win_maxz, win_miss);
+        q_push(Q_AUDIT, "watchdog|SAMPLE_SUMMARY|n=%u mean=%.2f max_z=%.1f deadline_miss=%u invalid=%u\n",
+               win_n, win_valid ? win_sum / win_valid : 0.0, win_maxz, win_miss, det.n_invalid - invalid_seen);
         q_push(Q_METRIC, "%llu,deadline_miss,%u\n", (unsigned long long)plat_wall_ns(), win_miss);
     }
 
