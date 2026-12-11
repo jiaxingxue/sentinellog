@@ -21,7 +21,7 @@ I come from banking, data analytics and compliance. In those worlds, an audit tr
 SentinelLog watches a simulated medical sensor (for example, a medication fridge temperature) and keeps a tamper-evident record of what happened.
 
 - **Real-time watchdog.** A sampler runs every 10 ms as a `SCHED_FIFO` task, woken by a timer pulse. An EWMA/z-score detector raises an alarm in the same period. In our runs, alarm latency was `[TBD: from results/…/metrics.csv]`, with `[TBD]` deadline misses while a CPU-load process was running.
-- **`/dev/auditlog`.** A QNX resource manager that any process can `write()` to. Each event becomes a SHA-256 hash-chained JSON record, so editing, deleting or reordering any record before the newest one is detected. Cutting off the newest records is caught by comparing against the last known chain head (`verify.py --expect-head`, in progress `[TBD: once merged]`).
+- **`/dev/auditlog`.** A QNX resource manager that any process can `write()` to. Each event becomes a SHA-256 hash-chained JSON record, so editing, deleting or reordering a record is detected, unless the attacker rewrites every record after it as well. Checking against a known chain head catches that, and a cut-off tail. At the end of each run the demo script reads the head from `/dev/auditlog` into the run log, and the verifier checks against it `[TBD: confirm on QNX]`.
 - **Isolation.** The alarm path never waits on the logger. If `auditlogd` is killed, alarms keep firing, and the watchdog records how many audit writes it dropped (`AUDIT_GAP`). `[TBD: confirm with a QNX run]`
 - **Host verifier.** `host/verify.py` checks every hash and link, points to the exact line that was tampered with, and writes an HTML report.
 
@@ -34,8 +34,8 @@ Built solo Dec 8–15, 2026. Runs on **QNX SDP 8.0** in **QEMU x86_64** (image b
 | Resource manager at `/dev/auditlog` | `qnx/auditlogd/auditlogd.c`: `resmgr_attach()`, `iofunc_func_init()`, `iofunc_write_verify()`, `dispatch_block()`/`dispatch_handler()`, custom `io_write` and `io_read` |
 | Periodic timer delivering pulses | `platform/plat_qnx.c`: `ChannelCreate()`, `ConnectAttach()`, `SIGEV_PULSE_INIT`, `timer_create()`, `MsgReceivePulse()` |
 | Real-time priorities | `platform/plat_qnx.c`: `pthread_setschedparam(SCHED_FIFO)`; sampler 40 > watchdog 30 > logger 20 |
-| Message passing | `platform/plat_qnx.c`: `name_attach()`/`name_open()`, `MsgSend()`/`MsgReceive()`/`MsgReply()` `[TBD: once merged]` |
-| System logging | `platform/plat_qnx.c`: slog2 `[TBD: once merged]` |
+| Message passing | `platform/plat_qnx.c`: `name_attach()`/`name_open()`, `MsgSend()`/`MsgReceive()`/`MsgReply()` `[TBD: once built on QNX]` |
+| System logging | `platform/plat_qnx.c`: `slog2f()` `[TBD: once built on QNX]` |
 
 `platform/plat_posix.c` is a development-only stand-in so the logic could be tested on Linux in CI. Every result in this write-up and the video comes from QNX 8.0.
 

@@ -1,0 +1,27 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>SentinelLog audit report</title>
+<style>body{font-family:system-ui,sans-serif;max-width:960px;margin:2rem auto;padding:0 1rem;color:#111}
+.status{font-size:1.4rem;font-weight:700;color:#15803d}table{border-collapse:collapse;width:100%;font-size:.85rem}
+td,th{border-bottom:1px solid #ddd;padding:4px 6px;text-align:left}tr.bad{background:#fee2e2}
+.kpi{display:inline-block;margin:0 1.5rem 1rem 0}.kpi b{display:block;font-size:1.3rem}
+.viz{color-scheme:light;--surface-1:#fff;--text-primary:#191919;--text-secondary:#666;--grid:#e5e5e5;--series-1:#257de0}
+.viz{background:var(--surface-1);color:var(--text-primary)}
+.chart .grid{stroke:var(--grid);stroke-width:1}.chart .axis{stroke:var(--text-secondary);stroke-width:1}
+.chart .tick{fill:var(--text-secondary);font-size:11px}
+.chart .ref{stroke:var(--text-secondary);stroke-width:1;stroke-dasharray:4 3}
+.chart .dot{fill:var(--series-1);stroke:var(--surface-1);stroke-width:2}
+.chart .bar{fill:var(--series-1)}.chart .hit{fill:transparent}
+.chart .pt:hover .dot,.chart .pt:hover .bar{filter:brightness(1.25)}
+.viz table.stats td,.viz table.stats th{text-align:right}.viz table.stats td:first-child,.viz table.stats th:first-child{text-align:left}</style></head><body>
+<h1>SentinelLog audit report</h1><p>File: <code>results/current/audit.log</code></p>
+<p class="status">Chain status: INTACT</p>
+<div><span class="kpi"><b>2</b>records</span><span class="kpi"><b>1</b>alarms</span>
+<span class="kpi"><b>0.0</b>max alarm latency (&micro;s)</span><span class="kpi"><b>0</b>deadline misses</span>
+<span class="kpi"><b>0</b>audit gaps</span></div>
+<p>Head hash: <code>f168f0321bc6a581828c7a100bdbfec64b9fc7c46cbe36fd036b860d86651bbf</code></p>
+<h2>Problems</h2><ul><li>None</li></ul>
+<h2>Alarm latency (our software only)</h2><svg viewBox="0 0 640 200" width="100%" role="img" aria-label="Alarm latency per alarm"><line x1="30" y1="170" x2="610" y2="170" stroke="#888"/><rect x="31.0" y="170.0" width="578.0" height="0.0" fill="#2563eb"><title>alarm 1: 0.0 us</title></rect><text x="30" y="18" font-size="12">max 0.0 &micro;s</text></svg>
+
+<h2>Records</h2><table><tr><th>seq</th><th>ts_ns</th><th>src</th><th>type</th><th>msg</th><th>hash</th></tr><tr><td>1</td><td>1796989913531610213</td><td>auditlogd</td><td>BOOT</td><td>auditlogd start pid=774165</td><td><code>b5d326cd5e5f</code></td></tr><tr><td>2</td><td>1796989976922284159</td><td>watchdog</td><td>ALARM</td><td>alarm_id=1 value=9.8 z=5.2 latency_us=0</td><td><code>f168f0321bc6</code></td></tr></table>
+<p><small>Metrics describe SentinelLog's own behaviour. They are not a benchmark of QNX or a comparison with any other OS.</small></p>
+</body></html>
