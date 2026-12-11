@@ -1,5 +1,5 @@
 /* SentinelLog platform layer - QNX 8.0 implementation.
- * STATUS: DRAFT, not yet compiled with qcc. Verify in the first laptop window (docs/NEXT_WINDOW.md).
+ * STATUS: DRAFT, not yet compiled with qcc (needs-laptop). Verify in the first laptop window (docs/NEXT_WINDOW.md).
  * Each QNX call cites the QNX 8.0 doc page it relies on (Library Reference). */
 #include "plat.h"
 #include <errno.h>
@@ -8,10 +8,17 @@
 #include <signal.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <time.h>
 #include <sys/neutrino.h>   /* ChannelCreate, ConnectAttach, MsgReceivePulse - Library Reference */
 #include <sys/siginfo.h>    /* SIGEV_PULSE_INIT */
-#include <sys/slog2.h>      /* slog2 - Library Reference: slog2f() */
+#include <sys/slog2.h>      /* slog2_register(), slog2c() - Library Reference, link with -l slog2 */
+#include <sys/iofunc.h>     /* name_attach() synopsis includes sys/iofunc.h + sys/dispatch.h */
+#include <sys/dispatch.h>   /* name_attach, name_detach, name_open, name_close */
+#include <sys/iomsg.h>      /* _IO_CONNECT, _IO_MAX */
+
+#define QNX_DOC "https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/"
 
 #define PULSE_CODE_TICK (_PULSE_CODE_MINAVAIL + 1)
 
@@ -64,14 +71,149 @@ int plat_periodic_wait(void) {
     return late;
 }
 
+/* ---- Logging: slog2 (view on target with `slog2info`), mirrored to stderr for run.log ----
+ * QNX 8.0 Library Reference: slog2_register()  QNX_DOC "s/slog2_register.html"
+ *                            slog2c()          QNX_DOC "s/slog2c.html"
+ * The buffer set is named after the program (__progname), as in the slog2_register() example. */
+extern char *__progname;
+static slog2_buffer_t slog_buf;
+static int slog_state = 0;   /* 0 = not tried, 1 = registered, -1 = failed (stderr only) */
+
+static void slog_init(void) {
+    slog2_buffer_set_config_t cfg;
+    memset(&cfg, 0, sizeof cfg);
+    cfg.buffer_set_name = __progname;
+    cfg.num_buffers = 1;
+    cfg.verbosity_level = SLOG2_INFO;
+    cfg.buffer_config[0].buffer_name = "sentinellog";
+    cfg.buffer_config[0].num_pages = 4;
+    cfg.max_retries = (uint32_t)-1;
+    slog_state = slog2_register(&cfg, &slog_buf, 0) == -1 ? -1 : 1;
+}
+
 void plat_log(int level, const char *fmt, ...) {
-    /* TODO(agent B): register a slog2 buffer set once (slog2_register) and use slog2f/slog2fa.
-     * Until then, log to stderr so the first build compiles with minimal API surface. */
     static const char *lv[] = {"INFO", "WARN", "ERR"};
+    static const uint8_t sev[] = {SLOG2_INFO, SLOG2_WARNING, SLOG2_ERROR};
+    char text[512];
     va_list ap;
-    fprintf(stderr, "[%s] ", lv[level < 0 || level > 2 ? 0 : level]);
+    if (level < 0 || level > 2) level = 0;
     va_start(ap, fmt);
-    vfprintf(stderr, fmt, ap);
+    vsnprintf(text, sizeof text, fmt, ap);
     va_end(ap);
-    fputc('\n', stderr);
+    if (slog_state == 0) slog_init();   /* first call; plat_log is not called from the alarm path */
+    if (slog_state == 1) slog2c(slog_buf, 0, sev[level], text);
+    fprintf(stderr, "[%s] %s\n", lv[level], text);
+}
+
+/* ---- Message channels: name_attach()/name_open() + MsgSend()/MsgReceive()/MsgReply() ----
+ * QNX 8.0 Library Reference: name_attach()  QNX_DOC "n/name_attach.html"
+ *                            name_detach()  QNX_DOC "n/name_detach.html"
+ *                            name_open()    QNX_DOC "n/name_open.html"
+ *                            name_close()   QNX_DOC "n/name_close.html"
+ *                            MsgSendv()     QNX_DOC "m/msgsendv.html"
+ *                            MsgReceivev()  QNX_DOC "m/msgreceivev.html"
+ *                            MsgReply()     QNX_DOC "m/msgreply.html"
+ *                            MsgError()     QNX_DOC "m/msgerror.html"
+ *                            ConnectDetach() QNX_DOC "c/connectdetach.html"
+ * Every message starts with a uint16_t type outside the reserved system range 0.._IO_MAX, as the
+ * name_attach() page's Caveats ask. The server answers each message at once with MsgReply(EOK),
+ * so plat_send() returns as soon as the server has the bytes (plat.h contract). */
+#define SL_CHAN_MSG_TYPE ((uint16_t)(_IO_MAX + 0x53))
+
+/* Wire header. It is a union with struct _pulse so that a pulse delivered into it by
+ * MsgReceivev() fits whole (scoid sits past the first 8 bytes). Both ends send and receive
+ * sizeof(chan_hdr) bytes of header, so the payload offset matches. */
+typedef union {
+    struct { uint16_t type; uint16_t reserved; uint32_t len; } m;
+    struct _pulse pulse;
+} chan_hdr;
+
+struct plat_chan {
+    name_attach_t *att;   /* server end */
+    int coid;             /* client end */
+};
+
+static int chan_name_ok(const char *name) {
+    size_t i, n = name ? strlen(name) : 0;
+    if (n < 1 || n > 31) return 0;
+    for (i = 0; i < n; i++) {
+        char c = name[i];
+        if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+              c == '_' || c == '.' || c == '-')) return 0;
+    }
+    return 1;
+}
+
+plat_chan *plat_chan_server(const char *name) {
+    plat_chan *c;
+    if (!chan_name_ok(name)) { errno = EINVAL; return NULL; }
+    if ((c = calloc(1, sizeof *c)) == NULL) return NULL;
+    c->coid = -1;
+    /* name_attach(NULL, ...) creates its own dispatch and channel; flags "currently not used". */
+    c->att = name_attach(NULL, name, 0);
+    if (c->att == NULL) { int e = errno; free(c); errno = e; return NULL; }
+    return c;
+}
+
+plat_chan *plat_chan_connect(const char *name) {
+    plat_chan *c;
+    if (!chan_name_ok(name)) { errno = EINVAL; return NULL; }
+    if ((c = calloc(1, sizeof *c)) == NULL) return NULL;
+    c->coid = name_open(name, 0);
+    if (c->coid == -1) { int e = errno; free(c); errno = e; return NULL; }
+    return c;
+}
+
+int plat_send(plat_chan *c, const void *buf, size_t len) {
+    chan_hdr h;
+    iov_t siov[2];
+    if (!c || c->coid == -1) { errno = EINVAL; return -1; }
+    if (len > PLAT_CHAN_MAX) { errno = EMSGSIZE; return -1; }
+    memset(&h, 0, sizeof h);
+    h.m.type = SL_CHAN_MSG_TYPE;
+    h.m.len = (uint32_t)len;
+    SETIOV(&siov[0], &h, sizeof h);
+    SETIOV(&siov[1], buf, len);
+    /* Blocks until the server's MsgReply(); no reply data. Retries on EINTR. */
+    for (;;) {
+        if (MsgSendv(c->coid, siov, 2, NULL, 0) != -1) return 0;
+        if (errno != EINTR) return -1;
+    }
+}
+
+int plat_recv(plat_chan *c, void *buf, size_t cap) {
+    chan_hdr h;
+    iov_t riov[2];
+    struct _msg_info info;
+    rcvid_t rcvid;
+    if (!c || !c->att) { errno = EINVAL; return -1; }
+    for (;;) {
+        SETIOV(&riov[0], &h, sizeof h);
+        SETIOV(&riov[1], buf, cap);
+        rcvid = MsgReceivev(c->att->chid, riov, 2, &info);
+        if (rcvid == -1) { if (errno == EINTR) continue; return -1; }
+        if (rcvid == 0) {   /* a pulse, received whole into the union */
+            /* name_attach() page: a client that goes away leaves a disconnect pulse; detach its scoid. */
+            if (h.pulse.code == _PULSE_CODE_DISCONNECT) ConnectDetach(h.pulse.scoid);
+            continue;
+        }
+        if (info.msglen < sizeof h.m) { MsgError(rcvid, EINVAL); continue; }
+        if (h.m.type == _IO_CONNECT) { MsgReply(rcvid, EOK, NULL, 0); continue; }   /* from name_open() */
+        if (h.m.type != SL_CHAN_MSG_TYPE) { MsgError(rcvid, ENOSYS); continue; }    /* incl. 0.._IO_MAX */
+        if (h.m.len > cap || info.srcmsglen > sizeof h + cap) {
+            MsgError(rcvid, EMSGSIZE);   /* plat.h: oversize message is discarded */
+            errno = EMSGSIZE;
+            return -1;
+        }
+        if (info.msglen != sizeof h + h.m.len) { MsgError(rcvid, EINVAL); continue; }   /* length lies */
+        MsgReply(rcvid, EOK, NULL, 0);   /* reply at once: sender unblocks before we process */
+        return (int)h.m.len;
+    }
+}
+
+void plat_chan_close(plat_chan *c) {
+    if (!c) return;
+    if (c->att) name_detach(c->att, 0);
+    if (c->coid != -1) name_close(c->coid);
+    free(c);
 }
