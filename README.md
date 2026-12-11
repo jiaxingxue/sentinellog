@@ -73,11 +73,11 @@ make test
 
 | File | QNX feature / API | Verified on QNX |
 |---|---|---|
-| `qnx/auditlogd/auditlogd.c` | Resource manager: `resmgr_attach`, `iofunc_*`, `dispatch_*`, `io_write`/`io_read` handlers | ☐ |
+| `qnx/auditlogd/auditlogd.c` | Resource manager: `resmgr_attach`, `iofunc_*`, `dispatch_*`, `io_write`/`io_read` handlers | ✅ Window 1, [`results/2026-12-11-w1/`](results/2026-12-11-w1/): `/dev/auditlog` registered (`pidin.txt`); the `audit.log` it wrote verifies as `CHAIN INTACT` on the host |
 | `platform/plat_qnx.c` | Periodic timer delivering **pulses**: `timer_create` + `SIGEV_PULSE_INIT`, `ChannelCreate`, `MsgReceivePulse` | ☐ |
 | `platform/plat_qnx.c` | Real-time priority: `SCHED_FIFO` | ☐ |
-| `scripts/build-qnx.sh` | Built with `qcc -Vgcc_ntox86_64` | ☐ |
-| `results/*/uname.txt`, `pidin.txt` | Running on QNX 8.0 in QEMU | ☐ |
+| `scripts/build-qnx.sh` | Built with `qcc -Vgcc_ntox86_64` | ✅ Window 1, [`results/2026-12-11-w1/build.log`](results/2026-12-11-w1/build.log) (rc=0: `test_core`, `chaincat`, `auditlogd`) |
+| `results/*/uname.txt`, `pidin.txt` | Running on QNX 8.0 in QEMU | ✅ Window 1, [`results/2026-12-11-w1/uname.txt`](results/2026-12-11-w1/uname.txt) (`QNX 8.0.0 … x86_64`); `test_core` 68/68 on the target (`test_core_qnx.txt`) |
 
 ## Metrics
 
