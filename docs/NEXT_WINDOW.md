@@ -9,7 +9,7 @@ This file mirrors the **"Next laptop window"** section of the pinned issue #1 "O
 - [x] SDP 8.0 + QEMU image boot. User-mode networking works in WSL2 (bridge from `mkqnximage --run` does not: guest gets 169.254.x.x)
 - [x] `build-qnx.sh` rc=0: `test_core`, `chaincat`, `auditlogd`
 - [x] `test_core` on QNX: `68 passed, 0 failed` (69 on Linux; the extra Linux check is a `verify.py` cross-check that is skipped on the target)
-- [x] `/dev/auditlog` works. A 2-record chain verified on the host: `CHAIN INTACT`, and the head matches the QNX status line
+- [x] `/dev/auditlog` works. A 2-record chain verified on the host: `CHAIN INTACT`, and the head matched the QNX status line (Chris's report; `run.log` was not saved)
 
 ## needs-laptop items for Window 2
 
