@@ -53,4 +53,4 @@ echo "== host verification" | tee -a "$R/run.log"
 # the AUDITLOG_STATUS line up from run.log; passing it explicitly makes the check visible here.
 EXPECT=()
 [ -n "$STATUS" ] && EXPECT=(--expect-head "$STATUS")
-python3 host/verify.py "$R/audit.log" "${EXPECT[@]}" --report "$R/report.html" 2>&1 | tee -a "$R/run.log"
+python3 host/verify.py "$R/audit.log" ${EXPECT[@]+"${EXPECT[@]}"} --report "$R/report.html" 2>&1 | tee -a "$R/run.log"
