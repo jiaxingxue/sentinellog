@@ -4,7 +4,7 @@
 # The guest's sshd is forwarded to localhost:2222:
 #   ssh -p 2222 root@localhost
 #   scp -P 2222 <file> root@localhost:/tmp/
-# Command verified by Chris in laptop window 1 (results/2026-12-11-w1/).
+# Command from Chris's Window 1 report (Dec 11), where it worked in WSL2.
 # Usage: scripts/run-qemu-usernet.sh        (VM directory: $QNX_VM_DIR, default ~/qnxvm)
 # Quit QEMU with Ctrl-A then X.
 set -eu
