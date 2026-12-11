@@ -54,7 +54,7 @@ The problem (trustworthy audit trails for medical devices), the final architectu
 
 - One JSON line per record: `seq, ts_ns, src, type, msg, prev, hash` (SPEC §2).
 - `hash = SHA-256(body)`, and `prev` is the previous record's `hash`.
-- Show the chain diagram, and explain why edits, deletions and reordering each break it, and the one thing it can't catch alone: truncating the tail. Comparing with the head from `cat /dev/auditlog` covers that.
+- Show the chain diagram, and explain why edits, deletions and reordering each break it, and the one thing it can't catch alone: truncating the tail. Comparing with the head from `cat /dev/auditlog` covers that, and so does rewriting every record after an edit.
 - Source: `core/hashchain.c`, `core/sha256.c` (portable C99, no QNX calls).
 
 ### 4. Try the chain on your host first (5 min)
@@ -91,8 +91,9 @@ The problem (trustworthy audit trails for medical devices), the final architectu
 
 ### 9. Tamper with the log and catch it (5 min) [needs-laptop for the log]
 
-- Copy `audit.log` back to the host, run `host/verify.py`, and see INTACT.
-- Edit a line (or use `tools/tamper.py` once it exists), run it again, and see the line it flags.
+- Copy `audit.log` and `run.log` back to the host, run `host/verify.py`, and see INTACT plus `head check: against run.log`.
+- Edit a record in the middle (`python3 tools/tamper.py edit audit.log -o bad.log --seq 4 --set value=4.10`), run the verifier on `bad.log`, and see the line it flags.
+- Delete the last record and show the head check catching what the chain alone can't.
 
 ### 10. Survive a restart (optional, 5 min) [needs-laptop]
 
