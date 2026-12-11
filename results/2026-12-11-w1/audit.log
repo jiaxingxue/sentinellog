@@ -1,0 +1,2 @@
+{"seq":1,"ts_ns":1796989913531610213,"src":"auditlogd","type":"BOOT","msg":"auditlogd start pid=774165","prev":"0000000000000000000000000000000000000000000000000000000000000000","hash":"b5d326cd5e5f709aa5d3ab39d42af26d40ddf7dc16cb6c1e67888f2f46dc8638"}
+{"seq":2,"ts_ns":1796989976922284159,"src":"watchdog","type":"ALARM","msg":"alarm_id=1 value=9.8 z=5.2 latency_us=0","prev":"b5d326cd5e5f709aa5d3ab39d42af26d40ddf7dc16cb6c1e67888f2f46dc8638","hash":"f168f0321bc6a581828c7a100bdbfec64b9fc7c46cbe36fd036b860d86651bbf"}

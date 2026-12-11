@@ -1,0 +1,6 @@
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+     pid tid name                         prio STATE          Blocked                     
+  774165   1 tmp/auditlogd                 10r RECEIVE        1                           
+nrw-rw-rw-  1 root root 0 2026-12-11 11:52 /dev/auditlog
