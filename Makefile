@@ -11,6 +11,7 @@ APPS    = $(BUILD)/sensor_sim $(BUILD)/watchdog
 # Optional advisory ML triage (docs/SPEC.md section 7.4). Default TRIAGE=0: no triage source is compiled.
 # TRIAGE=1 make test: watchdog gets -DSL_TRIAGE (-T flag, CONFIG triage=on model=<sha12>), plus the
 # triage process, its golden test and the on/off end-to-end test (triage/tests/run_linux.sh).
+# Run `make clean` when switching TRIAGE: the watchdog rule does not depend on it, so a stale binary is kept.
 TRIAGE  ?= 0
 ifeq ($(TRIAGE),1)
 SHA12        := $(shell sha256sum triage/triage_model.h | cut -c1-12)
