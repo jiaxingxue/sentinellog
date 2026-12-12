@@ -13,13 +13,14 @@ Untested on QNX (changed after the W3 run):
 
 Then:
 - [ ] Re-run `./qnx/demo/run-all.sh` on `main` for the video (same three scenarios as W3)
+- [ ] sensor_sim/watchdog at 10f in W3 `pidin` (timer pulse `SIGEV_PULSE_PRIO_INHERIT` + channel inheritance, found by Reviewer E). After B's fix, check for `40f` / `30f` in `pidin.txt`
 - [ ] auditlogd priority: Chris saw it switch between `20f` and `10f` in `pidin`. B is checking whether this is QNX message-passing priority inheritance.
 - [ ] Optional: triage on QNX. Build #25 (sources) + #26 (wiring) with `TRIAGE=1 ./scripts/build-qnx.sh`, then run `./scripts/run-qemu-demo.sh --triage`. Hard stop Sat 6 PM PT
 
 ## Window 3 (done, Fri evening PT): `results/2026-12-11-w3/`
 
 `run-all.sh` rc=0 and all 20 checks pass (`demo.log`). The first attempt failed at `scp` because a running `/tmp/auditlogd` could not be overwritten. It passed after `slay -f auditlogd`. #21 was merged after this run.
-- [x] **CPU hog**: `cpu_hog` with 2 busy threads, sensor_sim `deadline_miss=0`, watchdog 0 samples lost, the excursion alarmed at sample 1500, sensor_sim at FIFO 40 and watchdog at FIFO 30
+- [x] **CPU hog**: `cpu_hog` with 2 busy threads, sensor_sim `deadline_miss=0`, watchdog 0 samples lost, the excursion alarmed at sample 1500, startup logs say sensor_sim FIFO 40 and watchdog FIFO 30, but `pidin.txt` shows both at **10f**. B is fixing this (pulse priority inheritance), so don't claim 40/30 under load yet
 - [x] **Kill the logger**: alarm 2 fired while `auditlogd` was down, the restart resumed the chain, the gap was recorded as `AUDIT_GAP`, and the chain is intact across the kill and restart (this also covers the W2 resume item)
 - [x] **Tamper + verify**: original `INTACT`. Edit, edit+rehash, delete, reorder and truncate (with auditlogd's head) are all detected
 - [x] `build.log`: no warnings (the `plat_qnx.c:176` const warning is gone)
