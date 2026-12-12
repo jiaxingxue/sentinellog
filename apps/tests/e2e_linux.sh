@@ -54,8 +54,7 @@ echo "e2e scenario 2 OK: alarm fired with the audit log down; $(grep -o 'dropped
 # ---- Demo tamper scenario (qnx/demo/scenario-tamper.sh) against scenario 1's log ----
 python3 -c "import json,sys; r=json.loads(open(sys.argv[1]).read().split(chr(10))[-2]); print('AUDITLOG_STATUS seq=%d head=%s' % (r['seq'], r['hash']))" "$OUT/audit.log" > "$OUT/tsrc.run.log"
 mkdir -p "$OUT/tsrc"; cp "$OUT/audit.log" "$OUT/tsrc/audit.log"; mv "$OUT/tsrc.run.log" "$OUT/tsrc/run.log"
-TAMPER_OUT=$(bash qnx/demo/scenario-tamper.sh "$OUT/tsrc/audit.log" 2>&1) || { echo "$TAMPER_OUT"; fail "demo tamper scenario: a tampering was not detected"; }
-mv results/current/tamper "$OUT/tamper" && rmdir results/current 2>/dev/null || true
+TAMPER_OUT=$(SL_RESULTS="$OUT" bash qnx/demo/scenario-tamper.sh "$OUT/tsrc/audit.log" 2>&1) || { echo "$TAMPER_OUT"; fail "demo tamper scenario: a tampering was not detected"; }
 echo "e2e demo tamper OK: $(echo "$TAMPER_OUT" | grep -c '^PASS') checks passed (edit, rehash, delete, reorder, truncate)"
 
 # ---- Scenario 4: replayed CSV with a dead sensor (NaN): counted as invalid= in SAMPLE_SUMMARY ----

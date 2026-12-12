@@ -9,9 +9,10 @@ SCP="scp -P $PORT -o LogLevel=ERROR"
 B=build/qnx
 
 # scenario_init <name>: results go to results/current/<name>/ (collect-results.sh moves them).
+# SL_RESULTS overrides results/current (the Linux e2e uses it so make test never touches real results).
 scenario_init() {
   SCEN="$1"
-  R="results/current/$SCEN"
+  R="${SL_RESULTS:-results/current}/$SCEN"
   rm -rf "$R"; mkdir -p "$R"
   echo "== scenario $SCEN  (target $TARGET port $PORT, $(date -u +%Y-%m-%dT%H:%M:%SZ))" | tee "$R/run.log"
 }
