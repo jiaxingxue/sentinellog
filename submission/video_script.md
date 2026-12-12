@@ -1,39 +1,41 @@
-# Demo video script, v0 (draft)
+# Demo video script, v1 (draft)
 
-> **Status: DRAFT v0, Dec 10, 2026.** Target length **2:45**, hard cap **2:50** (judges stop at 3:00). Chris narrates in his own voice. No music, no third-party logos.
+> **Status: DRAFT v1, Dec 12, 2026.** Built around the three Window 3 scenarios that passed on QNX (`results/2026-12-11-w3/demo.log`): **CPU hog**, **kill auditlogd**, **tamper + verify**. Target length **2:45**, hard cap **2:50** (judges stop at 3:00). Chris narrates in his own voice. No music, no third-party logos.
 >
-> - Every on-screen result must be a live QNX run in QEMU or come from `results/`. Nothing from the Linux dev build appears on screen.
+> - Record a fresh `./qnx/demo/run-all.sh` run in QEMU. The numbers on screen will be that run's own; the W3 numbers in brackets are only what to expect. **Say only the numbers your recording shows.**
 > - Say only numbers about SentinelLog itself. Never compare QNX with another OS.
-> - Record at 1080p, terminal font 20 pt or larger, captions on.
-> - Narration is about 140 words per minute. Word counts per scene are noted so the timing holds.
+> - **Do not say the sampler and watchdog run at priority 40/30 under load** until a laptop run verifies the fix in PR #30. W3 `pidin` showed `10f`, because of priority inheritance from the timer pulse (README, *Priorities*). The logger's fixed priority 20 can be said. Record the CPU-hog scene with #30 built in, so the video's numbers come from the fixed version.
+> - The `SL_TARGET`/`SL_SSH_PORT` scripts are untested on QNX until the video-prep session, so do a dry run first.
+> - Record at 1080p, terminal font 20 pt or larger, captions on. Narration is about 140 words per minute.
 
 | # | Time | On screen | Narration (draft) |
 |---|---|---|---|
-| 1 | 0:00–0:20 | Title card: "SentinelLog". Then one line: "Alarms on time. Records you can trust." | "A medical device has two jobs that can't fail. Raise the alarm on time, and keep a record of what happened that nobody can quietly change. SentinelLog does both, on QNX 8.0." (~35 words) |
-| 2 | 0:20–0:40 | Architecture diagram from the README, with the alarm path highlighted | "A sampler runs every ten milliseconds at real-time priority. A watchdog spots anomalies and raises the alarm in the same period. Audit writes go to a separate process, so the alarm never waits for the logger." (~38 words) |
-| 3 | 0:40–0:55 | Terminal in QEMU: `uname -a`, then `pidin` showing the SentinelLog processes and priorities | "This is QNX 8.0 running in QEMU. Here are the three real-time processes and their priorities: sampler forty, watchdog thirty, logger twenty. The CPU hog runs below them." (~30 words) |
-| 4 | 0:55–1:10 | `ls -l /dev/auditlog`, `echo "demo|CONFIG|hello" > /dev/auditlog`, `cat /dev/auditlog` | "The logger is a QNX resource manager. It owns the path slash dev slash auditlog. Any process just writes a line, and every line becomes a hash-chained record." (~29 words) |
-| 5 | 1:10–1:35 | Start the demo with `cpu_hog` running; a fault is injected; ALARM line appears with `latency_us` | "Now I add CPU load and inject a fault. The alarm fires, and SentinelLog records its own latency: [TBD from results] microseconds, with [TBD] missed deadlines." (~27 words + numbers) |
-| 6 | 1:35–2:00 | `slay auditlogd` (or `kill`); alarms keep printing; restart it; `AUDIT_GAP` record appears | "What if the logger dies? I kill it. Alarms keep firing. When it comes back, the watchdog writes a gap record that says exactly how many entries were missed." (~30 words) |
-| 7 | 2:00–2:20 | On the host: `verify.py` says INTACT; edit one character in an ALARM record **in the middle of the log**, never the last line (`tools/tamper.py edit … --seq <n> --set value=…`); run again and it flags that exact line. Optional: delete the last record and show the `head check` (from `run.log`) catching it | "Back on the host, the verifier checks every hash. It's intact. Now I change one character in an alarm from the middle of the log. The verifier points to that exact line." (~32 words) |
-| 8 | 2:20–2:35 | Evidence table from the README: file → QNX API | "Everything QNX-specific is in two files: a resource manager, timer pulses, and real-time priorities, all listed here with the files that use them." (~25 words) |
-| 9 | 2:35–2:45 | Closing card: repo URL, "Built solo by Chris Xue, Dec 2026" | "SentinelLog: alarms on time, and records you can trust. The code and a step-by-step codelab are on GitHub. Thanks for watching." (~22 words) |
+| 1 | 0:00–0:15 | Title card: "SentinelLog". Then one line: "Alarms on time. Records you can trust." | "A medical device has two jobs that can't fail. Raise the alarm on time, and keep a record nobody can quietly change. SentinelLog does both, on QNX 8.0." (~29 words) |
+| 2 | 0:15–0:35 | Architecture diagram from the README, with the alarm path highlighted | "A timer pulse wakes the sampler every ten milliseconds. It sends each sample to the watchdog by QNX message passing, and the watchdog raises the alarm in the same period. Audit records go to a separate process, so the alarm never waits for the logger." (~45 words) |
+| 3 | 0:35–0:50 | QEMU terminal: `uname -a` (`QNX … 8.0.0 … x86_64`), then `ls -l /dev/auditlog` and `cat /dev/auditlog` | "This is QNX 8.0 in QEMU. The logger is a QNX resource manager. It owns slash dev slash auditlog, and reading it returns the current head of the hash chain." (~30 words) |
+| 4 | 0:50–1:20 | **Scenario 1, CPU hog.** Host terminal: `bash qnx/demo/scenario-cpu-hog.sh`. Highlight `cpu_hog: 2 busy thread(s)`, the `ALARM … latency_us=` line, `deadline_miss=0`, and the PASS lines | "First, load. Two busy threads eat the CPU while the sampler runs for thirty seconds. A fault is injected at sample fifteen hundred. The alarm fires [13] microseconds after its sample, with zero missed deadlines in three thousand periods. Those are our own software's numbers." (~45 words) |
+| 5 | 1:20–1:55 | **Scenario 2, kill auditlogd.** `bash qnx/demo/scenario-kill-logger.sh`. Highlight `killed auditlogd (kill -9)`, `ls: /dev/auditlog: No such file`, the second `ALARM` line, `resumed seq=…`, and `AUDIT_GAP dropped=[12]` | "Now I kill the logger with kill minus nine. Slash dev slash auditlog is gone, but the next fault still raises an alarm. When the logger restarts, it picks up the same chain. The watchdog writes one gap record: [twelve] entries missed while it was down. The chain is still intact." (~50 words) |
+| 6 | 1:55–2:30 | **Scenario 3, tamper + verify.** `bash qnx/demo/scenario-tamper.sh`. Show the original `CHAIN INTACT`, then `edit` → `line 11 … HASH_MISMATCH`, `edit + rehash` → `CHAIN_BREAK`, and `truncate` → `TRUNCATED … HEAD_MISMATCH` | "Back on the host, I attack that real QNX log. I lower the alarm's value, and the verifier points to that exact line. A smarter attacker recomputes the hash, and the next link breaks. Cutting off the newest record is caught by checking against the head the logger reported." (~48 words) |
+| 7 | 2:30–2:40 | `== summary` block: all PASS, `run-all rc=0`. Then the README evidence table | "All nineteen checks pass on QNX. Every claim in the README links to the log that shows it." (~18 words) |
+| 8 | 2:40–2:47 | Closing card: repo URL, "Built solo by Chris Xue, Dec 2026" | "SentinelLog. Alarms on time, records you can trust. Code and a codelab are on GitHub." (~15 words) |
 
-**Total:** about 2:45 including pauses. If a take runs long, cut scene 8 to a 5-second still first, then shorten scene 2.
+**Total:** about 2:47. If a take runs long, shorten scene 2 first, then show only the `edit` and `truncate` attacks in scene 6.
+
+Words in [brackets] are the W3 values. Replace them with your recording's numbers.
 
 ## Shot list for the laptop window
 
-1. Start QEMU and SSH in before recording, with the terminal font set large.
-2. Have `results/` from the same run ready, so the numbers on screen match the README.
-3. Record scenes 3–6 in one take if possible, since that is the strongest evidence of live QNX.
-4. Record scene 7 on the host separately.
+1. Start QEMU (`./scripts/run-qemu-usernet.sh`) and build (`./scripts/build-qnx.sh`) before recording. Set the terminal font large.
+2. Do a dry run of `./qnx/demo/run-all.sh` first. If `auditlogd` is still running from an earlier run, stop it on the target with `slay -f auditlogd` before you start.
+3. Record scenes 3–5 against the live target, and scene 6 on the host. Each scenario script can be run on its own.
+4. Push the recorded run's `results/` folder, so the numbers in the video match a folder in the repo.
 
 ## Optional segment (gated)
 
-A 15-second "triage off vs on" segment is planned only if Chris posts "TRIAGE GO". It must use SPEC §7.5 wording: an *advisory label for human review*, not a diagnostic. If it is added, cut scene 8 to make room.
+A 15-second "triage off vs on" segment is planned only if the triage add-on is merged before the Sat 6 PM PT hard stop. It must use SPEC §7.5 wording: an *advisory label for human review*, not a diagnostic. If it is added, cut scene 7 to make room.
 
 ## Open items
 
-- [ ] Real numbers for scene 5 from `results/…/metrics.csv`.
-- [ ] Confirm the exact demo commands once `scripts/run-qemu-demo.sh` and `tools/tamper.py` exist.
 - [ ] Chris rewrites the narration in his own words and times a read-through.
+- [ ] Use the recorded run's numbers in scenes 4 and 5.
+- [ ] Add a priority line to scene 2 only after the fix is verified on QNX.

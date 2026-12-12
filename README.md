@@ -6,7 +6,7 @@
 
 QNX Global Hackathon 2026, category: **Robotics & Medical**.
 
-> Status: work in progress (Dec 10, 2026). This README is filled in from `results/` as features are verified on QNX.
+> Status (Dec 12, 2026): all three demo scenarios pass on QNX 8.0 in QEMU (19 of 19 checks, [`results/2026-12-11-w3/demo.log`](results/2026-12-11-w3/demo.log)). Every QNX claim below links to the `results/` folder that shows it.
 
 ## The problem
 
@@ -19,7 +19,7 @@ If the alarm path waits on a logger, a stalled logger can delay the alarm. An ed
 
 ## What SentinelLog does
 
-- **The watchdog** samples a sensor at 100 Hz as a `SCHED_FIFO` real-time task. An EWMA/z-score detector raises alarms within the same period.
+- **The watchdog** gets a sensor sample every 10 ms (100 Hz), timed by a QNX timer pulse and sent over QNX message passing. An EWMA/z-score detector raises alarms within the same period.
 - **`auditlogd`** is a QNX **resource manager** at `/dev/auditlog`. Every `write()` becomes a **SHA-256 hash-chained** record, so editing, deleting or reordering a record is detected, unless the attacker rewrites every record after it as well. Checking against a known chain head catches that, and a cut-off tail: `host/verify.py` does this automatically when the run's `run.log` sits next to `audit.log` (see `docs/ARCHITECTURE.md` §2).
 - **Isolation:** the alarm path never waits on the logger. If `auditlogd` crashes, alarms keep firing and the gap is recorded.
 - **`host/verify.py`** checks the chain, pinpoints the exact tampered line, and produces an HTML report.
@@ -39,7 +39,7 @@ flowchart LR
     LOG --> VER["host/verify.py"]
 ```
 
-Solid arrows are the alarm path, which never waits on the logger. Dotted arrows are audit writes. More diagrams (the hash chain and one alarm end to end) are in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). The interface contract is [`docs/SPEC.md`](docs/SPEC.md).
+Solid arrows are the alarm path, which never waits on the logger. Dotted arrows are audit writes. The priorities are the design targets from SPEC §1. The evidence table below shows which of them have been verified on QNX. More diagrams (the hash chain and one alarm end to end) are in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). The interface contract is [`docs/SPEC.md`](docs/SPEC.md).
 
 ## Build and run
 
@@ -55,8 +55,16 @@ Run these steps one command per line:
 ```
 source ~/qnx800/qnxsdp-env.sh
 ./scripts/build-qnx.sh
-./scripts/run-qemu-demo.sh
-python3 host/verify.py results/<run>/audit.log --report report.html
+./scripts/run-qemu-usernet.sh
+./qnx/demo/run-all.sh
+```
+
+`run-qemu-usernet.sh` boots the QEMU image with SSH forwarded to `localhost:2222` (run it in a second terminal). `run-all.sh` copies the binaries to the target and runs the three demo scenarios: CPU load, killing the logger, and tampering with the log. Results land in `results/current/`, and it takes about 2 minutes. To use another target, set `SL_TARGET=root@<host>` and `SL_SSH_PORT=22`. *(These two variables were renamed after Window 3 and have not yet been re-run on QNX.)*
+
+To check any log by hand:
+
+```
+python3 host/verify.py results/2026-12-11-w3/kill-logger/audit.log --report report.html
 ```
 
 Linux development build (no QNX needed; used by CI):
@@ -69,19 +77,43 @@ make test
 
 ## Evidence of QNX use
 
-*(Filled in as items are verified on QNX; see `results/`.)*
+Everything here was built with `qcc` and run on **QNX 8.0 in QEMU x86_64** during Chris's laptop windows. W1, W2 and W3 are the folders `results/2026-12-11-w1/`, `-w2/` and `-w3/`.
 
 | File | QNX feature / API | Verified on QNX |
 |---|---|---|
-| `qnx/auditlogd/auditlogd.c` | Resource manager: `resmgr_attach`, `iofunc_*`, `dispatch_*`, `io_write`/`io_read` handlers | ✅ Window 1, [`results/2026-12-11-w1/`](results/2026-12-11-w1/): `/dev/auditlog` registered (`pidin.txt`); the `audit.log` it wrote verifies as `CHAIN INTACT` on the host |
-| `platform/plat_qnx.c` | Periodic timer delivering **pulses**: `timer_create` + `SIGEV_PULSE_INIT`, `ChannelCreate`, `MsgReceivePulse` | ☐ |
-| `platform/plat_qnx.c` | Real-time priority: `SCHED_FIFO` | ☐ |
-| `scripts/build-qnx.sh` | Built with `qcc -Vgcc_ntox86_64` | ✅ Window 1, [`results/2026-12-11-w1/build.log`](results/2026-12-11-w1/build.log) (rc=0: `test_core`, `chaincat`, `auditlogd`) |
-| `results/*/uname.txt`, `pidin.txt` | Running on QNX 8.0 in QEMU | ✅ Window 1, [`results/2026-12-11-w1/uname.txt`](results/2026-12-11-w1/uname.txt) (`QNX 8.0.0 … x86_64`); `test_core` 68/68 on the target (`test_core_qnx.txt`) |
+| `scripts/build-qnx.sh` | Built with `qcc -Vgcc_ntox86_64` | ✅ W1 [`build.log`](results/2026-12-11-w1/build.log) (`test_core`, `chaincat`, `auditlogd`); W3 [`build.log`](results/2026-12-11-w3/build.log) adds `watchdog`, `sensor_sim`, `cpu_hog` |
+| `results/*/uname.txt` | Running on QNX 8.0 | ✅ W1 and W2 [`uname.txt`](results/2026-12-11-w2/uname.txt): `QNX noname 8.0.0 … x86pc x86_64`. `test_core` passes 68/68 on the target ([W1](results/2026-12-11-w1/test_core_qnx.txt), [W2 run.log](results/2026-12-11-w2/run.log)) |
+| `qnx/auditlogd/auditlogd.c` | Resource manager: `resmgr_attach`, `iofunc_*`, `dispatch_*`, custom `io_write`/`io_read` | ✅ W1: `/dev/auditlog` registered ([`pidin.txt`](results/2026-12-11-w1/pidin.txt)). W2: `cat /dev/auditlog` returns `seq=37 head=94e6…`, and the 37-record log verifies `CHAIN INTACT` with the head check ([`demo.log`](results/2026-12-11-w2/demo.log)) |
+| `qnx/auditlogd/auditlogd.c` | Restart and resume the chain (`sl_chain_resume`) | ✅ W3 kill-logger: after `kill -9` and a restart, the log records `BOOT … resumed seq=17`, and all 27 records verify `CHAIN INTACT` ([`audit.log`](results/2026-12-11-w3/kill-logger/audit.log)) |
+| `platform/plat_qnx.c` | Periodic timer delivering **pulses**: `ChannelCreate`, `ConnectAttach`, `timer_create` + `SIGEV_PULSE_INIT`, `MsgReceivePulse` | ✅ W2 and W3: `sensor_sim` ran 3000 periods of 10 ms with `deadline_miss=0`, including under CPU load ([W3 demo.log](results/2026-12-11-w3/demo.log)) |
+| `platform/plat_qnx.c` | **Message passing**: `name_attach`/`name_open`, `MsgSend`/`MsgReceive`/`MsgReply` | ✅ W2 and W3: `watchdog: listening on 'watchdog'`; 3000 samples sent by `sensor_sim`, `lost=0 … bad_msgs=0` ([W3 watchdog.out](results/2026-12-11-w3/cpu-hog/watchdog.out)) |
+| `platform/plat_qnx.c`, `qnx/auditlogd/auditlogd.c` | Real-time priorities: `SCHED_FIFO` via `pthread_setschedparam`; `auditlogd` at a fixed priority | ✅ `auditlogd` held `20f` throughout W3, including under CPU load ([W3 demo.log](results/2026-12-11-w3/demo.log), `pidin`). ☐ `sensor_sim` 40 and `watchdog` 30: each logs `sched=FIFO` at start, but in W3 `pidin` showed their receiving threads at `10f` under load. The cause is explained under *Priorities and QNX priority inheritance* below. The fix (#30) is pending a laptop run, so no priority claim is made for them yet |
+| `platform/plat_qnx.c` | System logging: `slog2_register`, `slog2c` | ☐ Built and linked (W3); the slog2 output itself has not yet been captured with `slog2info` |
+
+### Priorities and QNX priority inheritance
+
+QNX message passing uses priority inheritance. A thread that receives a message or pulse runs at the sender's priority (or the pulse's), and keeps it until its next receive ([QNX 8.0 System Architecture: Priority inheritance and messages](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.sys_arch/topic/ipc_Priority_inheritance_messages.html)). This prevents priority inversion. It also means `pidin` shows a server at its last sender's priority, not its own.
+
+SentinelLog wants fixed priorities (`sensor_sim` 40, `watchdog` 30, `auditlogd` 20), so each receive channel is created with `_NTO_CHF_FIXED_PRIORITY`, which suppresses that inheritance ([`ChannelCreate()`](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/c/channelcreate.html)).
+
+- In Window 3, `auditlogd` already did this, and it showed `20f`.
+- `sensor_sim` and `watchdog` did not do it yet, and they showed `10f`. The timer pulse carried the shell's launch priority (`SIGEV_PULSE_PRIO_INHERIT`), and the watchdog inherited it from the sampler.
+
+So the Window 3 CPU-hog results (0 deadline misses, 13 µs alarm latency) were measured with the alarm path at an effective priority of 10. PR #30 fixes this, but the fix has not yet been verified on QNX.
 
 ## Metrics
 
-All figures describe **SentinelLog's own behaviour** (alarm latency, deadline misses, triage time). They are not benchmarks of QNX and not comparisons with any other OS.
+All figures describe **SentinelLog's own behaviour** (alarm latency, deadline misses, triage time). They are not benchmarks of QNX and not comparisons with any other OS. They were measured in QEMU, an emulated target, so they show how our software behaves rather than what a given piece of hardware would do.
+
+`alarm_latency_us` is the time from the sample's timestamp to the moment the watchdog raises the alarm (SPEC §5).
+
+| Run | Scenario | Alarms | `alarm_latency_us` | Deadline misses (3000 periods) | Audit writes dropped | Chain |
+|---|---|---|---|---|---|---|
+| [W2](results/2026-12-11-w2/demo.log) | One injected excursion, no load | 1 | 28 | 0 | 0 | INTACT, 37 records |
+| [W3 cpu-hog](results/2026-12-11-w3/demo.log) | Same excursion, with `cpu_hog` running 2 busy threads. Passed with the alarm path at effective priority 10 (see *Priorities* above); re-run with #30 pending | 1 | 13 | 0 | 0 | INTACT, 35 records |
+| [W3 kill-logger](results/2026-12-11-w3/kill-logger/) | `auditlogd` killed at 12 s and restarted at 22 s; second alarm fires while it is down | 2 | 39, 20 | 0 | 12, recorded as one `AUDIT_GAP` | INTACT across the restart, 27 records |
+
+In the tamper scenario ([`results/2026-12-11-w3/tamper/`](results/2026-12-11-w3/tamper/)), `verify.py` caught all five attacks on the W3 kill-logger log, which is a real QNX log. The attacks were: editing an alarm, editing an alarm and recomputing its hash, deleting the alarm, swapping two records, and cutting off the newest record. The last one is caught by the head check against `auditlogd`'s reported head.
 
 ## Repository layout
 
