@@ -1,0 +1,21 @@
+Target: root@localhost port 2222
+== test_core on QNX
+SKIP: host/verify.py cross-check (not available here)
+68 passed, 0 failed
+== auditlogd smoke test
+nrw-rw-rw-  1 root root 0 2026-12-11 23:59 /dev/auditlog
+seq=3 head=f620372e5c3906ce8b93269a3576fa907606e423dca51913112eb7585b49f4f5
+== watchdog + sensor_sim demo
+[INFO] watchdog: listening on 'watchdog', audit=/dev/auditlog
+[INFO] sensor_sim: period=10000us samples=3000 faults=1 replay=none
+ALARM alarm_id=1 seq=1500 value=5.86 z=20.4 latency_us=28
+ALARM_CLEAR alarm_id=1 seq=1550
+[INFO] sensor_sim: done samples=3000 deadline_miss=0 send_fail=0
+[INFO] watchdog: done samples=3000 lost=0 alarms=1 deadline_miss=0 bad_msgs=0 console_queue_full=0
+[INFO] watchdog: audit_written=34 audit_dropped=0 (queue_full=0)
+watchdog exit=0
+== auditlogd head (cat /dev/auditlog)
+AUDITLOG_STATUS seq=37 head=94e611bcb5ce7c5bc87939d0f2ad0b2aebf93b96f301ded5fe9d21a7e220f1ed
+== host verification
+CHAIN INTACT: 37 records, head 94e611bcb5ce7c5bc87939d0f2ad0b2aebf93b96f301ded5fe9d21a7e220f1ed
+head check: against command line
