@@ -1,8 +1,31 @@
 # Next laptop window: checklist for Chris
 
-**Window 2: Fri Dec 11, afternoon PT.** Goal: build and run `sensor_sim` → `watchdog` → `auditlogd` end to end on QNX. TRIAGE GO/NO-GO is decided Fri evening after this window. Triage stays gated until then.
+**Window 3: Fri Dec 11, evening PT.** Goal: the demo scenarios and metrics for the video. TRIAGE is GO (Chris, Dec 11): default off, hard stop Sat 6 PM PT. Demo scenarios come first.
 
 This file mirrors the **"Next laptop window"** section of the pinned issue #1 "Overnight queue". The Lead keeps both in sync.
+
+## needs-laptop items for Window 3
+
+Scenarios (Chris's priority, before triage):
+- [ ] **CPU hog**: run `cpu_hog` during the demo. Watchdog still shows `deadline_miss=0` (or report the count), and alarm latency is captured in `metrics.csv`
+- [ ] **Tamper + verify**: on the host, edit/delete/reorder a copy of the QNX `audit.log` with `tools/tamper.py`. `verify.py` names the broken record
+- [ ] **Kill the logger**: kill `auditlogd` while the watchdog runs. Alarms keep firing, and an `AUDIT_GAP dropped=<n>` record appears once the logger is back
+- [ ] **Resume on QNX** (not shown in W2: the smoke test deletes `audit.log` first, and `auditlogd.out` only shows `new_chain`): covered by `scenario-kill-logger.sh` in `run-all.sh`. It runs `kill -9` on `auditlogd`, restarts it on the same log, and checks for a `BOOT` record with `resumed seq=`. Then `CHAIN INTACT`
+
+Checks:
+- [ ] `build.log` has no `-Wdiscarded-qualifiers` warning at `plat_qnx.c:176` (B's fix)
+- [ ] Priorities: `watchdog` and `sensor_sim` log their policy and priority at start-up (expect FIFO 30 / FIFO 40). W2 `pidin` showed `auditlogd` at `10f`, which looks like priority inheritance from the client while blocked in RECEIVE. #21 sets `_NTO_CHF_FIXED_PRIORITY` on its channel (QNX 8.0 `ChannelCreate()` doc: "suppress priority inheritance when receiving messages") and logs `sched=FIFO prio=N`. Expect `20f` in `pidin.txt` and `sched=FIFO prio=20` in `auditlogd.out`.
+- [ ] Optional, only if the scenarios are done: triage build `TRIAGE=1` (when its PRs exist)
+
+The scenarios are scripted in `qnx/demo/` (PR #21, B). One command runs them all: `./qnx/demo/run-all.sh`.
+
+## Window 2 (done, Fri afternoon PT): `results/2026-12-11-w2/`
+
+- [x] `build-qnx.sh` rc=0 with `watchdog`, `sensor_sim` and the new `auditlogd` (#10, #12 merged after this build)
+- [x] End to end on QNX (`demo.log`): 3000 samples, `lost=0`, `deadline_miss=0`, 1 alarm with `latency_us=28`, `audit_written=34 audit_dropped=0`, `watchdog exit=0`
+- [x] `run.log`: `CHAIN INTACT: 37 records`, and the head check against the `AUDITLOG_STATUS` line passes
+- [x] `test_core` on QNX: `68 passed, 0 failed`
+- [ ] Resume across a restart: Chris reports it worked, but it's not in `results/` yet. Re-test in W3 (above)
 
 ## Window 1 (done, Fri ~4 AM PT): `results/2026-12-11-w1/`
 
@@ -10,16 +33,6 @@ This file mirrors the **"Next laptop window"** section of the pinned issue #1 "O
 - [x] `build-qnx.sh` rc=0: `test_core`, `chaincat`, `auditlogd`
 - [x] `test_core` on QNX: `68 passed, 0 failed` (69 on Linux; the extra Linux check is a `verify.py` cross-check that is skipped on the target)
 - [x] `/dev/auditlog` works. A 2-record chain verified on the host: `CHAIN INTACT`, and the head matched the QNX status line (Chris's report; `run.log` was not saved)
-
-## needs-laptop items for Window 2
-
-- [ ] #18: boot with `./scripts/run-qemu-usernet.sh`. `run-qemu-demo.sh` reaches `root@localhost:2222` and passes `--expect-head` to `verify.py`
-- [ ] #16: the auditlogd smoke test returns without hanging, and `auditlogd.out` is copied back
-- [ ] #10: `watchdog` + `sensor_sim` build with `qcc` and run end to end; `audit.log` has `CONFIG`, `SAMPLE_SUMMARY` and `ALARM` records; `metrics.csv` is copied back
-- [ ] #12: `auditlogd` restarted on an existing log resumes the chain (verifier still says `CHAIN INTACT`)
-- [ ] `pidin` shows the SCHED_FIFO priorities from SPEC §1 (W1 showed `auditlogd` at `10r`, the default; B is checking)
-
-PRs labelled `needs-laptop` are added here as they open.
 
 ## 1. Start QEMU (terminal 1, one command per line)
 
@@ -32,21 +45,21 @@ Quit QEMU later with Ctrl-A, then X.
 
 ## 2. Build and run (terminal 2, one command per line)
 
-The Window 2 code is not on `main` yet. Build branch `claude/b2-auditlogd-resume`: it holds #12 stacked on #10 (auditlogd resume, watchdog, sensor_sim, plat_qnx.c). It will also include the port-2222 script (#18) once that merges. Issue #1 confirms when the branch is ready.
+Build branch `claude/b3-w3-demo` (PR #21: the demo scenarios + `cpu_hog`, on top of `main`).
 
 ```
 cd /mnt/c/Xue/A_Xue_Workspace/Hackathon/ONX_Global_Hackathon/sentinellog
 git fetch origin
-git checkout claude/b2-auditlogd-resume
+git checkout claude/b3-w3-demo
 git pull
 source ~/qnx800/qnxsdp-env.sh
 ./scripts/build-qnx.sh 2>&1 | tee build.log
-./scripts/run-qemu-demo.sh
+./qnx/demo/run-all.sh
 ./scripts/collect-results.sh
 git checkout main
 git pull
 git add results
-git commit -m "results: window 2"
+git commit -m "results: window 3"
 git push
 ```
 
