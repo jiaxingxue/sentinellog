@@ -1,0 +1,155 @@
+== scenario cpu-hog  (target root@localhost port 2222, 2026-12-12T04:39:13Z)
+== on target: auditlogd + watchdog + cpu_hog x2 + sensor_sim (30 s)
+nrw-rw-rw-  1 root root 0 2026-12-12 03:22 /dev/auditlog
+--- sensor_sim
+[INFO] sensor_sim: sched=FIFO prio=40
+[INFO] sensor_sim: period=10000us samples=3000 faults=1 replay=none
+[INFO] sensor_sim: done samples=3000 deadline_miss=0 send_fail=0
+--- watchdog
+[INFO] watchdog: sched=FIFO prio=30
+[INFO] watchdog audit writer: sched=FIFO prio=20
+[INFO] watchdog: listening on 'watchdog', audit=/dev/auditlog
+[INFO] watchdog console writer: sched=FIFO prio=20
+ALARM alarm_id=1 seq=1500 value=5.86 z=20.4 latency_us=13
+ALARM_CLEAR alarm_id=1 seq=1550
+[INFO] watchdog: done samples=3000 lost=0 alarms=1 deadline_miss=0 bad_msgs=0 console_queue_full=0
+[INFO] watchdog: audit_written=34 audit_dropped=0 (queue_full=0)
+--- cpu_hog
+[INFO] cpu_hog: sched=RR prio=10
+[INFO] cpu_hog: 2 busy thread(s) for 40 s
+--- pidin
+     pid tid name                         prio STATE          Blocked                     
+ 5234713   1 tmp/sensor_sim                10f RECEIVE        1                           
+     pid tid name                         prio STATE          Blocked                     
+ 5210134   1 tmp/watchdog                  10f RECEIVE        1                           
+ 5210134   2 tmp/watchdog                  20f CONDVAR        (0x4d58924ce8)              
+ 5210134   3 tmp/watchdog                  20f CONDVAR        (0x4d589040a8)              
+     pid tid name                         prio STATE          Blocked                     
+ 5181463   1 tmp/auditlogd                 20f RECEIVE        1                           
+     pid tid name                         prio STATE          Blocked                     
+ 5222424   1 tmp/cpu_hog                   10r JOIN           2                           
+ 5222424   2 tmp/cpu_hog                   10r READY                                      
+ 5222424   3 tmp/cpu_hog                   10r READY                                      
+     pid tid name                         prio STATE          Blocked                     
+     pid tid name                         prio STATE          Blocked                     
+     pid tid name                         prio STATE          Blocked                     
+ 5181463   1 tmp/auditlogd                 20f RECEIVE        1                           
+     pid tid name                         prio STATE          Blocked                     
+AUDITLOG_STATUS seq=35 head=8ae6dc615c2f14b591af64707e29692efcd6e6d4182ec69e0edbdfbd2e7b8158
+== host verification
+CHAIN INTACT: 35 records, head 8ae6dc615c2f14b591af64707e29692efcd6e6d4182ec69e0edbdfbd2e7b8158
+head check: against command line
+PASS: chain intact and head matches auditlogd
+PASS: cpu_hog ran (2 busy threads)
+PASS: injected excursion alarmed at sample 1500
+PASS: sensor_sim: 0 deadline misses under load
+PASS: watchdog: 0 samples lost
+PASS: sensor_sim ran SCHED_FIFO 40
+PASS: watchdog ran SCHED_FIFO 30
+alarm latency (us): latency_us=13 
+== cpu-hog: 0 check(s) failed
+== scenario kill-logger  (target root@localhost port 2222, 2026-12-12T04:39:50Z)
+scp: dest open "/tmp/auditlogd": Failure
+scp: failed to upload file build/qnx/auditlogd to /tmp/
+== on target: kill -9 auditlogd at t=12s, alarm at t=18s, restart at t=22s
+nrw-rw-rw-  1 root root 0 2026-12-12 03:22 /dev/auditlog
+t=12s: killed auditlogd (kill -9)
+ls: /dev/auditlog: No such file or directory
+t=22s: restarting auditlogd on the same log
+nrw-rw-rw-  1 root root 0 2026-12-12 03:23 /dev/auditlog
+--- watchdog
+[INFO] watchdog: sched=FIFO prio=30
+[INFO] watchdog: listening on 'watchdog', audit=/dev/auditlog
+[INFO] watchdog audit writer: sched=FIFO prio=20
+[INFO] watchdog console writer: sched=FIFO prio=20
+ALARM alarm_id=1 seq=800 value=5.95 z=17.6 latency_us=39
+ALARM_CLEAR alarm_id=1 seq=850
+ALARM alarm_id=2 seq=1800 value=5.93 z=22.7 latency_us=20
+ALARM_CLEAR alarm_id=2 seq=1850
+[INFO] watchdog: done samples=3000 lost=0 alarms=2 deadline_miss=0 bad_msgs=0 console_queue_full=0
+[INFO] watchdog: audit_written=25 audit_dropped=12 (queue_full=0)
+--- sensor_sim
+[INFO] sensor_sim: sched=FIFO prio=40
+[INFO] sensor_sim: period=10000us samples=3000 faults=2 replay=none
+[INFO] sensor_sim: done samples=3000 deadline_miss=0 send_fail=0
+--- auditlogd
+[INFO] auditlogd: sched=FIFO prio=20
+[INFO] auditlogd: auditlogd start pid=5783575 new_chain
+[INFO] auditlogd: sched=FIFO prio=20
+[INFO] auditlogd: auditlogd start pid=5894169 resumed seq=17
+AUDITLOG_STATUS seq=27 head=41e05b4b26e7777541171fe17a6c11f26b9ea4e1e6398c5b09f38fcc94b6c730
+== host verification
+CHAIN INTACT: 27 records, head 41e05b4b26e7777541171fe17a6c11f26b9ea4e1e6398c5b09f38fcc94b6c730
+head check: against command line
+PASS: chain intact across the kill and restart
+PASS: alarm 1 (sample 800) before the kill
+PASS: alarm 2 (sample 1800) fired while auditlogd was down
+PASS: auditlogd restart resumed the chain
+PASS: gap recorded as AUDIT_GAP
+PASS: sensor_sim: 0 deadline misses
+gap: "msg":"dropped=12 reason=auditlogd_unavailable"
+== kill-logger: 0 check(s) failed
+== scenario tamper  (target root@localhost port 2222, 2026-12-12T04:40:24Z)
+source: results/current/kill-logger/audit.log  (auditlogd head: seq=27 head=41e05b4b26e7777541171fe17a6c11f26b9ea4e1e6398c5b09f38fcc94b6c730)
+first ALARM record: seq=11, last record: seq=27
+PASS: original log verifies INTACT
+tamper: edited seq 11 (line 11) -> results/current/tamper/edit.log
+--- edit: hide the alarm (value lowered)
+CHAIN BROKEN: 1 problem(s)
+  line 11 seq 11: HASH_MISMATCH - record content was altered after it was written
+head check: not done (no --expect-head and no AUDITLOG_STATUS in run.log)
+PASS: edit: hide the alarm (value lowered) detected
+tamper: edited seq 11 (line 11), rehashed -> results/current/tamper/edit-rehash.log
+--- edit + rehash (smarter attacker)
+CHAIN BROKEN: 1 problem(s)
+  line 12 seq 12: CHAIN_BREAK - prev does not match the previous record's hash (record deleted, inserted or reordered before this line)
+head check: not done (no --expect-head and no AUDITLOG_STATUS in run.log)
+PASS: edit + rehash (smarter attacker) detected
+tamper: deleted seq 11..11 (from line 11) -> results/current/tamper/delete.log
+--- delete the alarm record
+CHAIN BROKEN: 2 problem(s)
+  line 11 seq 12: CHAIN_BREAK - prev does not match the previous record's hash (record deleted, inserted or reordered before this line)
+  line 11 seq 12: SEQ_GAP - expected seq 11
+head check: not done (no --expect-head and no AUDITLOG_STATUS in run.log)
+PASS: delete the alarm record detected
+tamper: swapped seq 11 (line 11) with seq 12 (line 12) -> results/current/tamper/reorder.log
+--- reorder two records
+CHAIN BROKEN: 7 problem(s)
+  line 11 seq 12: CHAIN_BREAK - prev does not match the previous record's hash (record deleted, inserted or reordered before this line)
+  line 11 seq 12: SEQ_GAP - expected seq 11
+  line 12 seq 11: CHAIN_BREAK - prev does not match the previous record's hash (record deleted, inserted or reordered before this line)
+  line 12 seq 11: SEQ_GAP - expected seq 13
+  line 12 seq 11: TIME_REVERSAL - timestamp earlier than previous record
+  line 13 seq 13: CHAIN_BREAK - prev does not match the previous record's hash (record deleted, inserted or reordered before this line)
+  line 13 seq 13: SEQ_GAP - expected seq 12
+head check: not done (no --expect-head and no AUDITLOG_STATUS in run.log)
+PASS: reorder two records detected
+--- truncate the newest record (needs auditlogd's head)
+CHAIN BROKEN: 2 problem(s)
+  line 26 seq 26: TRUNCATED - log ends at seq 26 but the recorded head is seq 27
+  line 26 seq 26: HEAD_MISMATCH - last record's hash does not match the recorded head (records at the end were deleted, added or rewritten)
+head check: against command line
+PASS: truncate the newest record (needs auditlogd's head) detected
+== tamper: 0 check(s) failed
+
+== summary
+PASS: chain intact and head matches auditlogd
+PASS: cpu_hog ran (2 busy threads)
+PASS: injected excursion alarmed at sample 1500
+PASS: sensor_sim: 0 deadline misses under load
+PASS: watchdog: 0 samples lost
+PASS: sensor_sim ran SCHED_FIFO 40
+PASS: watchdog ran SCHED_FIFO 30
+PASS: chain intact across the kill and restart
+PASS: alarm 1 (sample 800) before the kill
+PASS: alarm 2 (sample 1800) fired while auditlogd was down
+PASS: auditlogd restart resumed the chain
+PASS: gap recorded as AUDIT_GAP
+PASS: sensor_sim: 0 deadline misses
+PASS: original log verifies INTACT
+PASS: edit: hide the alarm (value lowered) detected
+PASS: edit + rehash (smarter attacker) detected
+PASS: delete the alarm record detected
+PASS: reorder two records detected
+PASS: truncate the newest record (needs auditlogd's head) detected
+== run-all rc=0

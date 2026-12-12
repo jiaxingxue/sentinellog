@@ -1,0 +1,5 @@
+     pid tid name                         prio STATE          Blocked                     
+     pid tid name                         prio STATE          Blocked                     
+     pid tid name                         prio STATE          Blocked                     
+ 5894169   1 tmp/auditlogd                 20f RECEIVE        1                           
+     pid tid name                         prio STATE          Blocked                     

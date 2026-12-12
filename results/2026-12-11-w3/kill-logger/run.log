@@ -1,0 +1,41 @@
+== scenario kill-logger  (target root@localhost port 2222, 2026-12-12T04:39:50Z)
+scp: dest open "/tmp/auditlogd": Failure
+scp: failed to upload file build/qnx/auditlogd to /tmp/
+== on target: kill -9 auditlogd at t=12s, alarm at t=18s, restart at t=22s
+nrw-rw-rw-  1 root root 0 2026-12-12 03:22 /dev/auditlog
+t=12s: killed auditlogd (kill -9)
+ls: /dev/auditlog: No such file or directory
+t=22s: restarting auditlogd on the same log
+nrw-rw-rw-  1 root root 0 2026-12-12 03:23 /dev/auditlog
+--- watchdog
+[INFO] watchdog: sched=FIFO prio=30
+[INFO] watchdog: listening on 'watchdog', audit=/dev/auditlog
+[INFO] watchdog audit writer: sched=FIFO prio=20
+[INFO] watchdog console writer: sched=FIFO prio=20
+ALARM alarm_id=1 seq=800 value=5.95 z=17.6 latency_us=39
+ALARM_CLEAR alarm_id=1 seq=850
+ALARM alarm_id=2 seq=1800 value=5.93 z=22.7 latency_us=20
+ALARM_CLEAR alarm_id=2 seq=1850
+[INFO] watchdog: done samples=3000 lost=0 alarms=2 deadline_miss=0 bad_msgs=0 console_queue_full=0
+[INFO] watchdog: audit_written=25 audit_dropped=12 (queue_full=0)
+--- sensor_sim
+[INFO] sensor_sim: sched=FIFO prio=40
+[INFO] sensor_sim: period=10000us samples=3000 faults=2 replay=none
+[INFO] sensor_sim: done samples=3000 deadline_miss=0 send_fail=0
+--- auditlogd
+[INFO] auditlogd: sched=FIFO prio=20
+[INFO] auditlogd: auditlogd start pid=5783575 new_chain
+[INFO] auditlogd: sched=FIFO prio=20
+[INFO] auditlogd: auditlogd start pid=5894169 resumed seq=17
+AUDITLOG_STATUS seq=27 head=41e05b4b26e7777541171fe17a6c11f26b9ea4e1e6398c5b09f38fcc94b6c730
+== host verification
+CHAIN INTACT: 27 records, head 41e05b4b26e7777541171fe17a6c11f26b9ea4e1e6398c5b09f38fcc94b6c730
+head check: against command line
+PASS: chain intact across the kill and restart
+PASS: alarm 1 (sample 800) before the kill
+PASS: alarm 2 (sample 1800) fired while auditlogd was down
+PASS: auditlogd restart resumed the chain
+PASS: gap recorded as AUDIT_GAP
+PASS: sensor_sim: 0 deadline misses
+gap: "msg":"dropped=12 reason=auditlogd_unavailable"
+== kill-logger: 0 check(s) failed
