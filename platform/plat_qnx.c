@@ -168,7 +168,8 @@ plat_chan *plat_chan_server(const char *name) {
     c->coid = -1;
     /* The server thread keeps its own SPEC section 1 priority (watchdog: 30) instead of taking on
      * each sender's priority (sensor_sim: 40) or a pulse's: a channel created with
-     * _NTO_CHF_FIXED_PRIORITY (+ _NTO_CHF_DISCONNECT for the disconnect pulses plat_recv handles),
+     * _NTO_CHF_FIXED_PRIORITY (plus the flags name_attach(NULL, ...) itself uses: _NTO_CHF_DISCONNECT,
+     * _NTO_CHF_UNBLOCK, _NTO_CHF_COID_DISCONNECT; plat_recv skips their pulses),
      * wrapped in a dispatch handle, then passed to name_attach(). If that fails, fall back to
      * name_attach(NULL, ...), which creates its own channel (priority then follows senders).
      * QNX 8.0 Library Reference: ChannelCreate(), dispatch_create_channel(), name_attach()
@@ -176,7 +177,7 @@ plat_chan *plat_chan_server(const char *name) {
      *   https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/d/dispatch_create_channel.html
      *   https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/n/name_attach.html */
     {
-        int fchid = ChannelCreate(_NTO_CHF_FIXED_PRIORITY | _NTO_CHF_DISCONNECT);
+        int fchid = ChannelCreate(_NTO_CHF_FIXED_PRIORITY | _NTO_CHF_DISCONNECT | _NTO_CHF_UNBLOCK | _NTO_CHF_COID_DISCONNECT);
         dispatch_t *dpp = fchid == -1 ? NULL : dispatch_create_channel(fchid, 0);
         if (dpp) c->att = name_attach(dpp, name, 0);
         if (!c->att) {
