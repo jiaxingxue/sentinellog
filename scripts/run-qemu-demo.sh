@@ -1,13 +1,20 @@
 #!/usr/bin/env bash
 # Copy QNX binaries to the running QEMU target and run the smoke test.
-# Usage: scripts/run-qemu-demo.sh [ssh-target]   (default: root@localhost)
+# Usage: scripts/run-qemu-demo.sh [--triage|--no-triage] [ssh-target]   (default: --no-triage, root@localhost)
+# --triage needs a TRIAGE=1 build (TRIAGE=1 ./scripts/build-qnx.sh) and adds the advisory-triage replay
+# (docs/SPEC.md section 7.4). With --no-triage the triage process is never started.
 # Default networking is QEMU user-mode with sshd forwarded to localhost:2222, as started by
 # scripts/run-qemu-usernet.sh (what works in WSL2; see results/2026-12-11-w1/).
-# Override the port with QNX_SSH_PORT=22 for bridge networking.
+# Override the port with SL_SSH_PORT=22 for bridge networking.
 # Writes target output to results/current/ for collect-results.sh.
 set -u
+TRIAGE_RUN=0
+case "${1:-}" in
+  --triage) TRIAGE_RUN=1; shift ;;
+  --no-triage) shift ;;
+esac
 TARGET="${1:-root@localhost}"
-PORT="${QNX_SSH_PORT:-2222}"
+PORT="${SL_SSH_PORT:-2222}"
 # LogLevel=ERROR keeps OpenSSH's post-quantum key-exchange warning out of the result files.
 SSH="ssh -p $PORT -o LogLevel=ERROR"
 SCP="scp -P $PORT -o LogLevel=ERROR"
@@ -15,7 +22,7 @@ R=results/current
 mkdir -p "$R"
 B=build/qnx
 
-echo "Target: $TARGET port $PORT" | tee "$R/run.log"
+echo "Target: $TARGET port $PORT triage=$([ $TRIAGE_RUN = 1 ] && echo on || echo off)" | tee "$R/run.log"
 $SCP $B/test_core $B/auditlogd $B/chaincat $B/watchdog $B/sensor_sim "$TARGET:/tmp/" 2>&1 | tee -a "$R/run.log"
 
 $SSH "$TARGET" 'uname -a' > "$R/uname.txt" 2>&1
@@ -30,6 +37,15 @@ $SSH "$TARGET" 'mkdir -p /data/sentinellog; rm -f /data/sentinellog/audit.log; n
 echo "== watchdog + sensor_sim demo" | tee -a "$R/run.log"
 $SSH "$TARGET" 'rm -f /data/sentinellog/metrics.csv; /tmp/watchdog -A 0.05 -z 5.0 -m /data/sentinellog/metrics.csv & WD=$!; sleep 1; /tmp/sensor_sim -n 3000 -s 7 -F 1500:50:2.0; wait $WD; echo "watchdog exit=$?"' 2>&1 | tee -a "$R/run.log"
 $SCP "$TARGET:/data/sentinellog/metrics.csv" "$R/metrics.csv" 2>&1 | tee -a "$R/run.log"
+
+if [ "$TRIAGE_RUN" = 1 ]; then
+  # Advisory triage (SPEC section 7): golden test on the target, then replay one event per fault class
+  # with the watchdog in -T mode and the low-priority triage process labelling each alarm afterwards.
+  echo "== triage demo (advisory labels for human review; never changes an alarm)" | tee -a "$R/run.log"
+  $SCP $B/triage $B/test_triage triage/golden.csv data/triage_demo.csv "$TARGET:/tmp/" 2>&1 | tee -a "$R/run.log"
+  $SSH "$TARGET" '/tmp/test_triage /tmp/golden.csv' 2>&1 | tee -a "$R/run.log"
+  $SSH "$TARGET" 'nohup /tmp/triage >/tmp/triage.out 2>&1 & TP=$!; sleep 1; /tmp/watchdog -T -A 0.05 -z 5.0 & WD=$!; sleep 1; /tmp/sensor_sim -r /tmp/triage_demo.csv; wait $WD; echo "watchdog(-T) exit=$?"; sleep 1; kill $TP 2>/dev/null; cat /tmp/triage.out' 2>&1 | tee -a "$R/run.log"
+fi
 
 # Record the chain head that auditlogd itself reports (SPEC section 3 status line "seq=<n> head=<hash>")
 # as "AUDITLOG_STATUS seq=<n> head=<hash>" in run.log. verify.py reads the last such line from the
