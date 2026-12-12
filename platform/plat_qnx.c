@@ -44,11 +44,28 @@ int plat_periodic_start(uint64_t period_ns) {
     struct sigevent ev;
     struct itimerspec its;
     period = period_ns;
-    chid = ChannelCreate(0);
+    /* _NTO_CHF_FIXED_PRIORITY: the sampler keeps its own priority (SPEC section 1) whatever the
+     * pulse priority. QNX 8.0 Library Reference: ChannelCreate()
+     *   https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/c/channelcreate.html */
+    chid = ChannelCreate(_NTO_CHF_FIXED_PRIORITY);
     if (chid == -1) return -1;
     coid = ConnectAttach(0, 0, chid, _NTO_SIDE_CHANNEL, 0);
     if (coid == -1) return -1;
-    SIGEV_PULSE_INIT(&ev, coid, SIGEV_PULSE_PRIO_INHERIT, PULSE_CODE_TICK, 0);
+    /* Deliver the tick pulse at the CALLING thread's current priority (call this after
+     * plat_set_fifo()). The receiving thread runs at the pulse's priority (System Architecture:
+     * "Priority inheritance and messages"). SIGEV_PULSE_PRIO_INHERIT would make it the process's
+     * launch priority instead (10 from a shell), which is what Window 3's pidin showed for
+     * sensor_sim ("10f"). The explicit priority follows the QNX 8.0 timer_create() example.
+     * QNX 8.0 Library Reference: timer_create()
+     *   https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/t/timer_create.html
+     * System Architecture: Priority inheritance and messages
+     *   https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.sys_arch/topic/ipc_Priority_inheritance_messages.html */
+    {
+        struct sched_param sp;
+        int pol, prio = 10;
+        if (pthread_getschedparam(pthread_self(), &pol, &sp) == 0) prio = sp.sched_priority;
+        SIGEV_PULSE_INIT(&ev, coid, prio, PULSE_CODE_TICK, 0);
+    }
     if (timer_create(CLOCK_MONOTONIC, &ev, &timer_id) == -1) return -1;
     its.it_value.tv_sec = (time_t)(period_ns / 1000000000ULL);
     its.it_value.tv_nsec = (long)(period_ns % 1000000000ULL);
@@ -149,8 +166,27 @@ plat_chan *plat_chan_server(const char *name) {
     if (!chan_name_ok(name)) { errno = EINVAL; return NULL; }
     if ((c = calloc(1, sizeof *c)) == NULL) return NULL;
     c->coid = -1;
-    /* name_attach(NULL, ...) creates its own dispatch and channel; flags "currently not used". */
-    c->att = name_attach(NULL, name, 0);
+    /* The server thread keeps its own SPEC section 1 priority (watchdog: 30) instead of taking on
+     * each sender's priority (sensor_sim: 40) or a pulse's: a channel created with
+     * _NTO_CHF_FIXED_PRIORITY (plus the flags name_attach(NULL, ...) itself uses: _NTO_CHF_DISCONNECT,
+     * _NTO_CHF_UNBLOCK, _NTO_CHF_COID_DISCONNECT; plat_recv skips their pulses),
+     * wrapped in a dispatch handle, then passed to name_attach(). If that fails, fall back to
+     * name_attach(NULL, ...), which creates its own channel (priority then follows senders).
+     * QNX 8.0 Library Reference: ChannelCreate(), dispatch_create_channel(), name_attach()
+     *   https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/c/channelcreate.html
+     *   https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/d/dispatch_create_channel.html
+     *   https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/n/name_attach.html */
+    {
+        int fchid = ChannelCreate(_NTO_CHF_FIXED_PRIORITY | _NTO_CHF_DISCONNECT | _NTO_CHF_UNBLOCK | _NTO_CHF_COID_DISCONNECT);
+        dispatch_t *dpp = fchid == -1 ? NULL : dispatch_create_channel(fchid, 0);
+        if (dpp) c->att = name_attach(dpp, name, 0);
+        if (!c->att) {
+            if (dpp) dispatch_destroy(dpp);   /* Library Reference: dispatch_destroy() d/dispatch_destroy.html */
+            else if (fchid != -1) ChannelDestroy(fchid);
+            plat_log(PLAT_WARN, "plat_chan_server: fixed-priority channel failed; priority will follow senders");
+            c->att = name_attach(NULL, name, 0);
+        }
+    }
     if (c->att == NULL) { int e = errno; free(c); errno = e; return NULL; }
     return c;
 }
