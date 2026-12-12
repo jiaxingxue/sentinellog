@@ -9,11 +9,12 @@ This file mirrors the **"Next laptop window"** section of the pinned issue #1 "O
 Untested on QNX (changed after the W3 run):
 - [ ] `SL_TARGET` / `SL_SSH_PORT` replace `QNX_TARGET` / `QNX_SSH_PORT` in `qnx/demo/*.sh` and `scripts/run-qemu-demo.sh` (#21, commit b7d331a). `qnxsdp-env.sh` sets `QNX_TARGET` to the SDK path, which broke the first W3 run.
 - [ ] `SL_VM_DIR` replaces `QNX_VM_DIR` in `scripts/run-qemu-usernet.sh` (#28). The default `~/qnxvm` is unchanged.
-- [ ] Demo scripts stop a running `auditlogd` before uploading binaries (B, PR pending). Until it lands, run `ssh -p 2222 root@localhost slay -f auditlogd` before `run-all.sh`.
+
+Build first (QNX C code, needs-laptop):
+- [ ] **#30 (B)**: priority fix (sensor_sim/watchdog showed `10f` in W3) and `run-qemu-demo.sh` stops `sensor_sim`, `watchdog`, `cpu_hog`, `auditlogd` before `scp`. Build branch `claude/b4-w3-followups`. Pass: the cpu-hog `pidin` checks pass (sensor_sim `40f`, watchdog tid 1 `30f`, auditlogd `20f`) and `watchdog.out` has no `fixed-priority channel failed` WARN. Must merge before the Sat 10 PM PT freeze.
 
 Then:
-- [ ] Re-run `./qnx/demo/run-all.sh` on `main` for the video (same three scenarios as W3)
-- [ ] sensor_sim/watchdog at 10f in W3 `pidin` (timer pulse `SIGEV_PULSE_PRIO_INHERIT` + channel inheritance, found by Reviewer E). After B's fix, check for `40f` / `30f` in `pidin.txt`
+- [ ] Re-run `./qnx/demo/run-all.sh` for the video (same three scenarios as W3), on #30's branch or on `main` after #30 merges
 - [ ] auditlogd priority: Chris saw it switch between `20f` and `10f` in `pidin`. B is checking whether this is QNX message-passing priority inheritance.
 - [ ] Optional: triage on QNX. Build #25 (sources) + #26 (wiring) with `TRIAGE=1 ./scripts/build-qnx.sh`, then run `./scripts/run-qemu-demo.sh --triage`. Hard stop Sat 6 PM PT
 
@@ -52,18 +53,20 @@ Quit QEMU later with Ctrl-A, then X.
 
 ## 2. Build and run (terminal 2, one command per line)
 
-Build `main` (#21 is merged). The `slay` line stops an old `auditlogd` so `scp` can overwrite it. It prints an error if none is running, which is fine.
+Build branch `claude/b4-w3-followups` (#30, on top of `main`). The `slay` line stops an old `auditlogd` so `scp` can overwrite it. It prints an error if none is running, which is fine.
 
 ```
 cd /mnt/c/Xue/A_Xue_Workspace/Hackathon/ONX_Global_Hackathon/sentinellog
 git fetch origin
-git checkout main
+git checkout claude/b4-w3-followups
 git pull
 source ~/qnx800/qnxsdp-env.sh
 ./scripts/build-qnx.sh 2>&1 | tee build.log
 ssh -p 2222 root@localhost slay -f auditlogd
 ./qnx/demo/run-all.sh
 ./scripts/collect-results.sh
+git checkout main
+git pull
 git add results
 git commit -m "results: window 4"
 git push
