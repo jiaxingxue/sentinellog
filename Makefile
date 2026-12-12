@@ -6,7 +6,7 @@ BUILD   = build/linux
 
 .PHONY: all test clean
 
-APPS    = $(BUILD)/sensor_sim $(BUILD)/watchdog
+APPS    = $(BUILD)/sensor_sim $(BUILD)/watchdog $(BUILD)/cpu_hog
 
 all: $(BUILD)/test_core $(BUILD)/chaincat $(BUILD)/test_chan $(BUILD)/test_store $(APPS)
 
@@ -31,6 +31,9 @@ $(BUILD)/chaincat: $(CORE) tools/chaincat.c | $(BUILD)
 # Apps (agent B). Portable C99 + plat.h; linked here against the POSIX dev stand-in.
 $(BUILD)/sensor_sim: apps/sensor_sim/sensor_sim.c apps/common/sl_msg.h platform/plat_posix.c platform/plat.h | $(BUILD)
 	$(CC) $(CFLAGS) -pthread -o $@ apps/sensor_sim/sensor_sim.c platform/plat_posix.c -lm
+
+$(BUILD)/cpu_hog: apps/cpu_hog/cpu_hog.c apps/common/sl_sched.h platform/plat_posix.c platform/plat.h | $(BUILD)
+	$(CC) $(CFLAGS) -pthread -o $@ apps/cpu_hog/cpu_hog.c platform/plat_posix.c -lm
 
 $(BUILD)/watchdog: apps/watchdog/watchdog.c apps/common/sl_msg.h core/ewma.c platform/plat_posix.c platform/plat.h | $(BUILD)
 	$(CC) $(CFLAGS) -pthread -o $@ apps/watchdog/watchdog.c core/ewma.c platform/plat_posix.c -lm
