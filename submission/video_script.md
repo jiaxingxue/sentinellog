@@ -4,7 +4,7 @@
 >
 > - Record a fresh `./qnx/demo/run-all.sh` run in QEMU. The numbers on screen will be that run's own; the W3 numbers in brackets are only what to expect. **Say only the numbers your recording shows.**
 > - Say only numbers about SentinelLog itself. Never compare QNX with another OS.
-> - **Do not say the sampler and watchdog run at priority 40/30 under load** until a laptop run verifies the fix in PR #30. W3 `pidin` showed `10f`, because of priority inheritance from the timer pulse (README, *Priorities*). The logger's fixed priority 20 can be said. Record the CPU-hog scene with #30 built in, so the video's numbers come from the fixed version.
+> - **Do not say the sampler and watchdog run at priority 40/30 under load** until a laptop run verifies the fix in PR #30. W3 `pidin` showed `10f`, because of priority inheritance from the timer pulse (README, *Priorities*). You may say that `auditlogd` ran at SCHED_FIFO 20 in every Window 3 `pidin` snapshot (fixed-priority channel). Don't call it verified under all conditions until the next run's `pidin` confirms it. Record the CPU-hog scene with #30 built in, so the video's numbers come from the fixed version.
 > - The `SL_TARGET`/`SL_SSH_PORT` scripts are untested on QNX until the video-prep session, so do a dry run first.
 > - Record at 1080p, terminal font 20 pt or larger, captions on. Narration is about 140 words per minute.
 

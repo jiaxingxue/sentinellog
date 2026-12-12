@@ -4,7 +4,7 @@
 >
 > - Every number below comes from a QNX run in `results/`, and the source folder is given next to it. `[TBD: …]` marks what is still open.
 > - Numbers describe **SentinelLog's own behaviour only**, measured in QEMU. No benchmarks of QNX itself and no comparisons with another OS (licence §4.6(i), organizer guidance).
-> - **Do not claim that the sampler and watchdog ran at SCHED_FIFO 40/30 under load** until a laptop run verifies the fix. In W3 their receiving threads showed as `10f` in `pidin`, because of how pulse priority is inherited. The logger's fixed priority 20 is verified.
+> - **Do not claim that the sampler and watchdog ran at SCHED_FIFO 40/30 under load** until a laptop run verifies the fix. In W3 their receiving threads showed as `10f` in `pidin`, because of how pulse priority is inherited. You may say that `auditlogd` ran at SCHED_FIFO 20 in every Window 3 `pidin` snapshot (fixed-priority channel). Don't call it verified under all conditions until the next run's `pidin` confirms it.
 > - Headings follow Devpost's standard sections, plus "How it uses QNX 8.0" (PLAN, Devpost write-up tips).
 
 **Category:** Robotics & Medical
