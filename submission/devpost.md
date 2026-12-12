@@ -71,6 +71,8 @@ Built solo Dec 8–15, 2026. Runs on **QNX SDP 8.0** in **QEMU x86_64** (image b
 
 SentinelLog is a hackathon prototype *aligned with* audit-trail principles. It is not a certified medical device or component.
 
+Our detector does not catch slow drift. A gradual ramp raises its variance estimate too, so z stays low, and at `z_thresh=5.0` it alarms only on ramps of about one noise standard deviation per sample or faster. This is a limit of our software, found in simulation, not of QNX.
+
 ## Built with
 
 C, QNX SDP 8.0, QEMU, Python, GitHub Actions

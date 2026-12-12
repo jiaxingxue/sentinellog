@@ -100,7 +100,9 @@ All figures describe **SentinelLog's own behaviour** (alarm latency, deadline mi
 
 *(Filled in before submission.)* SentinelLog is a hackathon prototype *aligned with* audit-trail principles. It is not a certified medical device or component.
 
-The detector thresholds (`ewma_alpha=0.05`, `z_thresh=5.0`) were tuned on simulated sensor noise. In real use they would be calibrated for each device and sensor.
+The detector thresholds (`ewma_alpha=0.05`, `z_thresh=5.0`, logged as a `CONFIG` record at start-up) were tuned on simulated sensor noise. In real use they would be calibrated for each device and sensor.
+
+Our EWMA/z-score detector does not alarm on slow drift. During a gradual ramp its variance estimate grows along with the signal, so z stays around 1–3. At `z_thresh=5.0` it alarms only on ramps of roughly one noise standard deviation per sample or faster. This is a property of SentinelLog's detector, found in simulation. A real device would add a drift check, for example an absolute limit or a slower baseline.
 
 ## How it was built
 
