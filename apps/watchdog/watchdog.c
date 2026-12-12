@@ -18,14 +18,24 @@
  *   deadline_miss     one row per summary window (every -S samples, 1 s at 100 Hz): the number of
  *                     samples in that window whose sampler woke more than one period late.
  *
+ * Optional advisory triage (SPEC section 7, build with TRIAGE=1, run with -T): after an alarm has
+ * been raised and queued, the receive loop copies the last SL_TRIAGE_PRE samples and the next
+ * SL_TRIAGE_POST samples into a request (memory copies only). A separate thread at SCHED_FIFO 10
+ * sends it to the triage process. Nothing on the alarm path waits for triage; a full queue or a
+ * missing triage process only drops the request (counted). TRIAGE=0 compiles none of this.
+ *
  * Usage: watchdog [-a audit_path] [-m metrics.csv] [-c channel] [-A alpha] [-z z_on] [-Z z_off]
- *                 [-w warmup] [-S summary_every] [-P prio] [-W writer_prio] [-b]
+ *                 [-w warmup] [-S summary_every] [-P prio] [-W writer_prio] [-b] [-T]
  *   -b  test hook: open the audit device without O_NONBLOCK (simulates a hung auditlogd on a FIFO)
+ *   -T  send alarms to the triage process (only in a TRIAGE=1 build)
  */
 #include "../../core/ewma.h"
 #include "../../platform/plat.h"
 #include "../common/sl_msg.h"
 #include "../common/sl_sched.h"
+#ifdef SL_TRIAGE
+#include "../../triage/triage_feat.h"
+#endif
 #include <errno.h>
 #include <fcntl.h>
 #include <math.h>
@@ -202,11 +212,78 @@ static void *other_main(void *arg) {   /* console alarm lines and metrics.csv */
     return NULL;
 }
 
+#ifdef SL_TRIAGE
+/* ---- optional triage forwarder (SPEC section 7): off the alarm path ---- */
+
+#define TRIAGE_FWD_PRIO 10   /* SPEC section 1: triage runs at SCHED_FIFO 10, below everything else */
+#define TQ_LEN          8
+
+static struct {
+    pthread_mutex_t mu;
+    pthread_cond_t cv;
+    sl_triage_req items[TQ_LEN];
+    unsigned head, count;
+    int stop, done;
+    unsigned long long dropped, sent, failed;
+} TQ;
+
+static void tq_push(const sl_triage_req *r) {   /* alarm path side: bounded copy, never waits */
+    pthread_mutex_lock(&TQ.mu);
+    if (TQ.count == TQ_LEN) TQ.dropped++;
+    else {
+        TQ.items[(TQ.head + TQ.count) % TQ_LEN] = *r;
+        TQ.count++;
+        pthread_cond_signal(&TQ.cv);
+    }
+    pthread_mutex_unlock(&TQ.mu);
+}
+
+static void *triage_main(void *arg) {
+    plat_chan *tc = NULL;
+    sl_triage_req r;
+    (void)arg;
+    if (plat_set_fifo(TRIAGE_FWD_PRIO) != 0)
+        plat_log(PLAT_WARN, "watchdog: triage forwarder SCHED_FIFO %d not permitted", TRIAGE_FWD_PRIO);
+    sl_log_sched("watchdog triage forwarder");
+    for (;;) {
+        int ok;
+        pthread_mutex_lock(&TQ.mu);
+        while (TQ.count == 0 && !TQ.stop) pthread_cond_wait(&TQ.cv, &TQ.mu);
+        if (TQ.count == 0) { pthread_mutex_unlock(&TQ.mu); break; }
+        r = TQ.items[TQ.head];
+        TQ.head = (TQ.head + 1) % TQ_LEN;
+        TQ.count--;
+        pthread_mutex_unlock(&TQ.mu);
+        /* Connect lazily: the triage process is optional and may start after us. On QNX the
+         * triage server replies as soon as it has the message (plat.h), so this send is short. */
+        if (!tc) tc = plat_chan_connect(SL_CHAN_TRIAGE);
+        ok = tc && plat_send(tc, &r, sizeof r) == 0;
+        if (!ok && tc) { plat_chan_close(tc); tc = plat_chan_connect(SL_CHAN_TRIAGE); ok = tc && plat_send(tc, &r, sizeof r) == 0; }
+        pthread_mutex_lock(&TQ.mu);
+        if (ok) TQ.sent++; else TQ.failed++;
+        pthread_mutex_unlock(&TQ.mu);
+    }
+    /* End of run: tell the triage process (alarm_id 0), best effort. */
+    if (!tc) tc = plat_chan_connect(SL_CHAN_TRIAGE);
+    if (tc) {
+        memset(&r, 0, sizeof r);
+        r.magic = SL_TRIAGE_MAGIC;
+        plat_send(tc, &r, sizeof r);
+        plat_chan_close(tc);
+    }
+    pthread_mutex_lock(&TQ.mu);
+    TQ.done = 1;
+    pthread_cond_broadcast(&TQ.cv);
+    pthread_mutex_unlock(&TQ.mu);
+    return NULL;
+}
+#endif
+
 /* ---- main: receive loop = alarm path ---- */
 
 static void usage(void) {
     fprintf(stderr, "usage: watchdog [-a audit_path] [-m metrics.csv] [-c channel] [-A alpha] [-z z_on]\n"
-                    "                [-Z z_off] [-w warmup] [-S summary_every] [-P prio] [-W writer_prio] [-b]\n");
+                    "                [-Z z_off] [-w warmup] [-S summary_every] [-P prio] [-W writer_prio] [-b] [-T]\n");
 }
 
 int main(int argc, char **argv) {
@@ -227,8 +304,17 @@ int main(int argc, char **argv) {
     /* run totals */
     unsigned long long samples = 0, alarms = 0, misses = 0, bad_msgs = 0, lost = 0, last_seq = 0;
     unsigned alarm_id = 0;
+    int triage_on = 0;
+#ifdef SL_TRIAGE
+    pthread_t triage_thr;
+    float tr_ring[SL_TRIAGE_PRE];
+    unsigned tr_pos = 0, tr_fill = 0, tr_post = 0, k;
+    int tr_collecting = 0;
+    unsigned long long tr_busy = 0;
+    sl_triage_req tr_req;
+#endif
 
-    while ((opt = getopt(argc, argv, "a:bm:c:A:z:Z:w:S:P:W:h")) != -1) {
+    while ((opt = getopt(argc, argv, "a:bm:c:A:z:Z:w:S:P:W:Th")) != -1) {
         switch (opt) {
         case 'a': audit_path = optarg; break;
         case 'b': audit_blocking = 1; break;
@@ -241,10 +327,14 @@ int main(int argc, char **argv) {
         case 'S': summary_every = (unsigned)strtoul(optarg, NULL, 10); break;
         case 'P': prio = atoi(optarg); break;
         case 'W': writer_prio = atoi(optarg); break;
+        case 'T': triage_on = 1; break;
         default: usage(); return 2;
         }
     }
     if (!(alpha > 0.0 && alpha <= 1.0) || summary_every == 0) { usage(); return 2; }
+#ifndef SL_TRIAGE
+    if (triage_on) { plat_log(PLAT_ERR, "watchdog: -T needs a TRIAGE=1 build (SPEC section 7.4)"); return 2; }
+#endif
 
     /* A dying reader (auditlogd, or the dev FIFO) must not kill the watchdog with SIGPIPE. */
     signal(SIGPIPE, SIG_IGN);
@@ -266,13 +356,27 @@ int main(int argc, char **argv) {
         plat_log(PLAT_ERR, "watchdog: cannot start writer threads");
         return 1;
     }
+#ifdef SL_TRIAGE
+    memset(&TQ, 0, sizeof TQ);
+    pthread_mutex_init(&TQ.mu, NULL);
+    pthread_cond_init(&TQ.cv, NULL);
+    if (triage_on && pthread_create(&triage_thr, NULL, triage_main, NULL) != 0) {
+        plat_log(PLAT_WARN, "watchdog: cannot start triage forwarder; running with triage off");
+        triage_on = 0;
+    }
+#endif
     if (plat_set_fifo(prio) != 0)
         plat_log(PLAT_WARN, "watchdog: SCHED_FIFO %d not permitted, running at default priority", prio);
     sl_log_sched("watchdog");
 
     sl_ewma_init(&det, alpha, z_on, z_off, warmup);
     q_push(Q_AUDIT, "watchdog|CONFIG|ewma_alpha=%g z_thresh=%.1f z_clear=%.1f warmup=%u\n", alpha, z_on, z_off, warmup);
-    q_push(Q_AUDIT, "watchdog|CONFIG|triage=off\n");   /* SPEC section 7.4: mode recorded once at start-up */
+    /* SPEC section 7.4: mode recorded once at start-up */
+#ifdef SL_TRIAGE
+    if (triage_on) q_push(Q_AUDIT, "watchdog|CONFIG|triage=on model=%s\n", SL_TRIAGE_MODEL_SHA12);
+    else
+#endif
+    q_push(Q_AUDIT, "watchdog|CONFIG|triage=off\n");
     plat_log(PLAT_INFO, "watchdog: listening on '%s', audit=%s", chan_name, audit_path);
 
     for (;;) {
@@ -307,6 +411,30 @@ int main(int argc, char **argv) {
             q_push(Q_CONSOLE, "ALARM_CLEAR alarm_id=%u seq=%llu\n", alarm_id, (unsigned long long)m.seq);
             q_push(Q_AUDIT, "watchdog|ALARM_CLEAR|alarm_id=%u\n", alarm_id);
         }
+#ifdef SL_TRIAGE
+        /* Triage capture runs only after the alarm above has been queued: memory copies, no I/O. */
+        if (triage_on) {
+            tr_ring[tr_pos] = (float)m.value;
+            tr_pos = (tr_pos + 1) % SL_TRIAGE_PRE;
+            if (tr_fill < SL_TRIAGE_PRE) tr_fill++;
+            if (tr_collecting) {
+                tr_req.post[tr_post++] = (float)m.value;
+                if (tr_post == SL_TRIAGE_POST) { tq_push(&tr_req); tr_collecting = 0; }
+                if (ev == SL_EV_ALARM) tr_busy++;   /* a new alarm while collecting: no TRIAGE record */
+            } else if (ev == SL_EV_ALARM && tr_fill == SL_TRIAGE_PRE) {
+                double sd = sqrt(det.var);   /* the baseline is frozen in alarm: state before this sample */
+                memset(&tr_req, 0, sizeof tr_req);
+                tr_req.magic = SL_TRIAGE_MAGIC;
+                tr_req.alarm_id = alarm_id;
+                tr_req.mu = det.mean;
+                tr_req.sd = sd < det.min_std ? det.min_std : sd;
+                tr_req.z = z;
+                for (k = 0; k < SL_TRIAGE_PRE; k++) tr_req.pre[k] = tr_ring[(tr_pos + k) % SL_TRIAGE_PRE];
+                tr_post = 0;
+                tr_collecting = 1;
+            } else if (ev == SL_EV_ALARM) tr_busy++;   /* alarm during warm-up fill: too little history */
+        }
+#endif
 
         win_n++;
         if (isfinite(m.value)) { win_sum += m.value; win_valid++; }   /* NaN/Inf: counted in invalid= */
@@ -326,6 +454,24 @@ int main(int argc, char **argv) {
         q_push(Q_METRIC, "%llu,deadline_miss,%u\n", (unsigned long long)plat_wall_ns(), win_miss);
     }
 
+#ifdef SL_TRIAGE
+    if (triage_on) {   /* stop the forwarder; never wait more than 1 s for a stuck triage process */
+        int tdone;
+        if (tr_collecting) tr_busy++;   /* run ended inside a post window */
+        pthread_mutex_lock(&TQ.mu);
+        TQ.stop = 1;
+        pthread_cond_broadcast(&TQ.cv);
+        clock_gettime(CLOCK_REALTIME, &deadline);
+        deadline.tv_sec += 1;
+        while (!TQ.done && pthread_cond_timedwait(&TQ.cv, &TQ.mu, &deadline) == 0) {}
+        tdone = TQ.done;
+        pthread_mutex_unlock(&TQ.mu);
+        if (tdone) pthread_join(triage_thr, NULL);
+        else pthread_detach(triage_thr);
+        plat_log(PLAT_INFO, "watchdog: triage sent=%llu failed=%llu queue_full=%llu not_captured=%llu",
+                 TQ.sent, TQ.failed, TQ.dropped, tr_busy);
+    }
+#endif
     q_stop(&QO);
     pthread_join(other_thr, NULL);
     plat_chan_close(ch);
