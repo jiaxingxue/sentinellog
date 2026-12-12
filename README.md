@@ -87,7 +87,7 @@ Everything here was built with `qcc` and run on **QNX 8.0 in QEMU x86_64** durin
 | `qnx/auditlogd/auditlogd.c` | Restart and resume the chain (`sl_chain_resume`) | ✅ W3 kill-logger: after `kill -9` and a restart, the log records `BOOT … resumed seq=17`, and all 27 records verify `CHAIN INTACT` ([`audit.log`](results/2026-12-11-w3/kill-logger/audit.log)) |
 | `platform/plat_qnx.c` | Periodic timer delivering **pulses**: `ChannelCreate`, `ConnectAttach`, `timer_create` + `SIGEV_PULSE_INIT`, `MsgReceivePulse` | ✅ W2 and W3: `sensor_sim` ran 3000 periods of 10 ms with `deadline_miss=0`, including under CPU load ([W3 demo.log](results/2026-12-11-w3/demo.log)) |
 | `platform/plat_qnx.c` | **Message passing**: `name_attach`/`name_open`, `MsgSend`/`MsgReceive`/`MsgReply` | ✅ W2 and W3: `watchdog: listening on 'watchdog'`; 3000 samples sent by `sensor_sim`, `lost=0 … bad_msgs=0` ([W3 watchdog.out](results/2026-12-11-w3/cpu-hog/watchdog.out)) |
-| `platform/plat_qnx.c`, `qnx/auditlogd/auditlogd.c` | Real-time priorities: `SCHED_FIFO` via `pthread_setschedparam`; `auditlogd` at a fixed priority | ✅ `auditlogd` held `20f` throughout W3, including under CPU load ([W3 demo.log](results/2026-12-11-w3/demo.log), `pidin`). ☐ `sensor_sim` 40 and `watchdog` 30: each logs `sched=FIFO` at start, but in W3 `pidin` showed their receiving threads at `10f` under load. The cause is explained under *Priorities and QNX priority inheritance* below. The fix (#30) is pending a laptop run, so no priority claim is made for them yet |
+| `platform/plat_qnx.c`, `qnx/auditlogd/auditlogd.c` | Real-time priorities: `SCHED_FIFO` via `pthread_setschedparam`; `auditlogd` at a fixed priority | ✅ `auditlogd` showed `20f` in every W3 `pidin` snapshot, including under CPU load ([cpu-hog/pidin.txt](results/2026-12-11-w3/cpu-hog/pidin.txt), [kill-logger/pidin.txt](results/2026-12-11-w3/kill-logger/pidin.txt)). ☐ `sensor_sim` 40 and `watchdog` 30: each logs `sched=FIFO` at start, but in W3 `pidin` showed their receiving threads at `10f` under load. The cause is explained under *Priorities and QNX priority inheritance* below. The fix (#30) is pending a laptop run, so no priority claim is made for them yet |
 | `platform/plat_qnx.c` | System logging: `slog2_register`, `slog2c` | ☐ Built and linked (W3); the slog2 output itself has not yet been captured with `slog2info` |
 
 ### Priorities and QNX priority inheritance
@@ -96,7 +96,7 @@ QNX message passing uses priority inheritance. A thread that receives a message 
 
 SentinelLog wants fixed priorities (`sensor_sim` 40, `watchdog` 30, `auditlogd` 20), so each receive channel is created with `_NTO_CHF_FIXED_PRIORITY`, which suppresses that inheritance ([`ChannelCreate()`](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/c/channelcreate.html)).
 
-- In Window 3, `auditlogd` already did this, and it showed `20f`.
+- In Window 3, `auditlogd` already did this, and it showed `20f` in every `pidin` snapshot.
 - `sensor_sim` and `watchdog` did not do it yet, and they showed `10f`. The timer pulse carried the shell's launch priority (`SIGEV_PULSE_PRIO_INHERIT`), and the watchdog inherited it from the sampler.
 
 So the Window 3 CPU-hog results (0 deadline misses, 13 µs alarm latency) were measured with the alarm path at an effective priority of 10. PR #30 fixes this, but the fix has not yet been verified on QNX.

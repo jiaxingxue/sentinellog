@@ -35,7 +35,7 @@ Built solo Dec 8–15, 2026. Runs on **QNX SDP 8.0** in **QEMU x86_64**, compile
 | Resource manager at `/dev/auditlog` | `qnx/auditlogd/auditlogd.c`: `resmgr_attach()`, `iofunc_func_init()`, `iofunc_write_verify()`, `dispatch_block()`/`dispatch_handler()`, custom `io_write` and `io_read` | W1 (registered), W2 (37-record chain plus head from `cat /dev/auditlog`), W3 (restart and resume) |
 | Periodic timer delivering pulses | `platform/plat_qnx.c`: `ChannelCreate()`, `ConnectAttach()`, `SIGEV_PULSE_INIT`, `timer_create()`, `MsgReceivePulse()` | W2 and W3: 3000 periods of 10 ms, 0 deadline misses |
 | Message passing | `platform/plat_qnx.c`: `name_attach()`/`name_open()`, `MsgSend()`/`MsgReceive()`/`MsgReply()` | W2 and W3: 3000 samples, 0 lost |
-| Real-time priorities | `platform/plat_qnx.c`: `pthread_setschedparam(SCHED_FIFO)`; `auditlogd` channel with a fixed priority | W3: `auditlogd` held `20f` under load. Sampler 40 / watchdog 30 under load: `[TBD: next laptop run]` |
+| Real-time priorities | `platform/plat_qnx.c`: `pthread_setschedparam(SCHED_FIFO)`; `auditlogd` channel with a fixed priority | W3: `auditlogd` showed `20f` in every `pidin` snapshot, including under CPU load. Sampler 40 / watchdog 30 under load: `[TBD: next laptop run]` |
 | System logging | `platform/plat_qnx.c`: `slog2_register()`, `slog2c()` | Built in W3; `slog2info` output not captured yet `[TBD]` |
 
 `platform/plat_posix.c` is a development-only stand-in so the logic could be tested on Linux in CI. Every result in this write-up and the video comes from QNX 8.0.
