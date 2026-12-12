@@ -4,7 +4,13 @@
  * SHA-256 hash-chained JSON record appended to the log file (docs/SPEC.md).
  * read() returns "seq=<n> head=<hash>\n".
  *
- * STATUS: DRAFT, not yet compiled with qcc. Structure follows the QNX 8.0
+ * Restart/resume: on start-up the existing log is verified and its chain continued
+ * (qnx/auditlogd/al_store.c, tested on Linux). A torn last line is truncated; a log
+ * that fails verification is kept as <path>.bad-<secs> and a new chain starts. The
+ * BOOT record's msg says which happened.
+ * Logging: plat_log() from platform/plat_qnx.c (slog2; view with `slog2info`).
+ *
+ * STATUS: DRAFT, not yet compiled with qcc (needs-laptop). Structure follows the QNX 8.0
  * "Writing a Resource Manager" guide (simple single-threaded resource manager:
  * dispatch_create, iofunc_func_init, iofunc_attr_init, resmgr_attach,
  * dispatch_context_alloc, dispatch_block, dispatch_handler).
@@ -23,30 +29,27 @@
 #include <sys/stat.h>
 
 #include "../../core/hashchain.h"
+#include "../../platform/plat.h"
+#include "al_store.h"
 
+/* QNX 8.0 Library Reference pages for the resource-manager calls below
+ * (https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/...):
+ *   d/dispatch_create.html  d/dispatch_context_alloc.html  d/dispatch_block.html  d/dispatch_handler.html
+ *   i/iofunc_func_init.html i/iofunc_attr_init.html  i/iofunc_write_verify.html  i/iofunc_read_verify.html
+ *   r/resmgr_attach.html    r/resmgr_msgget.html     s/setiov.html
+ * Pattern: "Writing a Resource Manager" guide, simple single-threaded resource manager. */
+
+#define AUDITLOGD_PRIO 20   /* SPEC section 1: SCHED_FIFO 20 */
 #define MAX_EVENT 512
 
 static resmgr_connect_funcs_t connect_funcs;
 static resmgr_io_funcs_t io_funcs;
 static iofunc_attr_t attr;
-static sl_chain chain;
-static int log_fd = -1;
+static al_store store;
 
-static uint64_t wall_ns(void) {
-    struct timespec t;
-    clock_gettime(CLOCK_REALTIME, &t);
-    return (uint64_t)t.tv_sec * 1000000000ULL + (uint64_t)t.tv_nsec;
-}
-
-/* Append one record to the log file and fsync it. Returns 0 or an errno. */
+/* Append one record (SPEC: ts_ns from CLOCK_REALTIME) and fdatasync it. Returns 0 or an errno. */
 static int append_record(const char *src, const char *type, const char *msg) {
-    char line[SL_MAX_LINE + 1];
-    int n = sl_chain_append(&chain, wall_ns(), src, type, msg, line);
-    if (n < 0) return EINVAL;
-    line[n++] = '\n';
-    if (write(log_fd, line, (size_t)n) != n) return EIO;
-    fdatasync(log_fd);
-    return 0;
+    return al_store_append(&store, plat_wall_ns(), src, type, msg);
 }
 
 /* Library Reference / Resource manager guide: io_write handler pattern. */
@@ -86,7 +89,7 @@ static int io_read(resmgr_context_t *ctp, io_read_t *msg, RESMGR_OCB_T *ocb) {
     if ((msg->i.xtype & _IO_XTYPE_MASK) != _IO_XTYPE_NONE) return ENOSYS;
 
     len = (size_t)snprintf(status_line, sizeof status_line, "seq=%llu head=%s\n",
-                           (unsigned long long)chain.seq, chain.head);
+                           (unsigned long long)store.chain.seq, store.chain.head);
     if ((size_t)ocb->offset >= len) nbytes = 0;
     else {
         nbytes = len - (size_t)ocb->offset;
@@ -105,19 +108,24 @@ int main(int argc, char **argv) {
     dispatch_t *dpp;
     dispatch_context_t *ctp;
     resmgr_attr_t rattr;
-    char bootmsg[64];
-    int opt, id;
+    int opt, id, rc;
 
     while ((opt = getopt(argc, argv, "o:")) != -1)
         if (opt == 'o') path = optarg;
 
-    /* TODO(agent B): on restart, re-read the existing file's last record to resume seq/head
-     * (and log a RESTART event) instead of starting a new chain. */
-    sl_chain_init(&chain);
-    log_fd = open(path, O_WRONLY | O_CREAT | O_APPEND, 0644);
-    if (log_fd == -1) { perror("auditlogd: open log"); return EXIT_FAILURE; }
+    if (plat_set_fifo(AUDITLOGD_PRIO) != 0)
+        plat_log(PLAT_WARN, "auditlogd: SCHED_FIFO %d not permitted", AUDITLOGD_PRIO);
+    if (al_store_open(&store, path, (int)getpid()) == -1) {
+        plat_log(PLAT_ERR, "auditlogd: cannot open log %s: %s", path, strerror(errno));
+        return EXIT_FAILURE;
+    }
+    if (store.resume_rc != SL_RESUME_OK && store.resume_rc != SL_RESUME_TORN)
+        plat_log(PLAT_WARN, "auditlogd: existing log failed verification; kept aside, new chain started");
+    plat_log(PLAT_INFO, "auditlogd: %s", store.boot_msg);
 
-    if ((dpp = dispatch_create()) == NULL) { perror("auditlogd: dispatch_create"); return EXIT_FAILURE; }
+    /* Library Reference: dispatch_create()
+     * https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/d/dispatch_create.html */
+    if ((dpp = dispatch_create()) == NULL) { plat_log(PLAT_ERR, "auditlogd: dispatch_create: %s", strerror(errno)); return EXIT_FAILURE; }
 
     memset(&rattr, 0, sizeof rattr);
     rattr.nparts_max = 1;
@@ -128,15 +136,17 @@ int main(int argc, char **argv) {
     io_funcs.read = io_read;
     iofunc_attr_init(&attr, S_IFNAM | 0666, NULL, NULL);
 
+    /* Library Reference: resmgr_attach()
+     * https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/r/resmgr_attach.html */
     id = resmgr_attach(dpp, &rattr, "/dev/auditlog", _FTYPE_ANY, 0, &connect_funcs, &io_funcs, &attr);
-    if (id == -1) { perror("auditlogd: resmgr_attach"); return EXIT_FAILURE; }
+    if (id == -1) { plat_log(PLAT_ERR, "auditlogd: resmgr_attach: %s", strerror(errno)); return EXIT_FAILURE; }
 
-    snprintf(bootmsg, sizeof bootmsg, "auditlogd start pid=%d", (int)getpid());
-    append_record("auditlogd", "BOOT", bootmsg);
+    if ((rc = append_record("auditlogd", "BOOT", store.boot_msg)) != 0)
+        plat_log(PLAT_ERR, "auditlogd: cannot write BOOT record: %s", strerror(rc));
 
     ctp = dispatch_context_alloc(dpp);
     for (;;) {
-        if ((ctp = dispatch_block(ctp)) == NULL) { perror("auditlogd: dispatch_block"); return EXIT_FAILURE; }
+        if ((ctp = dispatch_block(ctp)) == NULL) { plat_log(PLAT_ERR, "auditlogd: dispatch_block: %s", strerror(errno)); return EXIT_FAILURE; }
         dispatch_handler(ctp);
     }
 }
