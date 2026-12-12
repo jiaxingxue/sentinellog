@@ -17,6 +17,7 @@
  */
 #include "../../platform/plat.h"
 #include "../../triage/triage_feat.h"
+#include "../common/sl_sched.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
@@ -68,6 +69,7 @@ int main(int argc, char **argv) {
     }
     if (plat_set_fifo(prio) != 0)
         plat_log(PLAT_WARN, "triage: SCHED_FIFO %d not permitted, running at default priority", prio);
+    sl_log_sched("triage");
     plat_log(PLAT_INFO, "triage: advisory only, model=%s, listening on '%s', audit=%s, prio=%d",
              SL_TRIAGE_MODEL_SHA12, chan_name, audit_path, prio);
 

@@ -1,0 +1,3 @@
+[INFO] sensor_sim: sched=FIFO prio=40
+[INFO] sensor_sim: period=10000us samples=3000 faults=2 replay=none
+[INFO] sensor_sim: done samples=3000 deadline_miss=0 send_fail=0

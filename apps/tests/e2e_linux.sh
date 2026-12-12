@@ -51,6 +51,12 @@ grep -q '"type":"AUDIT_GAP","msg":"dropped=[1-9][0-9]* reason=auditlogd_unavaila
                                                      || fail "scenario 2: no AUDIT_GAP record"
 echo "e2e scenario 2 OK: alarm fired with the audit log down; $(grep -o 'dropped=[0-9]*' "$OUT/audit2.log" | head -1) recorded as AUDIT_GAP"
 
+# ---- Demo tamper scenario (qnx/demo/scenario-tamper.sh) against scenario 1's log ----
+python3 -c "import json,sys; r=json.loads(open(sys.argv[1]).read().split(chr(10))[-2]); print('AUDITLOG_STATUS seq=%d head=%s' % (r['seq'], r['hash']))" "$OUT/audit.log" > "$OUT/tsrc.run.log"
+mkdir -p "$OUT/tsrc"; cp "$OUT/audit.log" "$OUT/tsrc/audit.log"; mv "$OUT/tsrc.run.log" "$OUT/tsrc/run.log"
+TAMPER_OUT=$(SL_RESULTS="$OUT" bash qnx/demo/scenario-tamper.sh "$OUT/tsrc/audit.log" 2>&1) || { echo "$TAMPER_OUT"; fail "demo tamper scenario: a tampering was not detected"; }
+echo "e2e demo tamper OK: $(echo "$TAMPER_OUT" | grep -c '^PASS') checks passed (edit, rehash, delete, reorder, truncate)"
+
 # ---- Scenario 4: replayed CSV with a dead sensor (NaN): counted as invalid= in SAMPLE_SUMMARY ----
 python3 -c "import random; random.seed(1); print('t,value'); [print('%d,%s' % (i, 'nan' if 120 <= i < 130 else '%.3f' % random.gauss(4, 0.1))) for i in range(200)]" > "$OUT/replay.csv"
 rm -f "$FIFO"; mkfifo "$FIFO"

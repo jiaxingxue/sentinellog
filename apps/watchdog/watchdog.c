@@ -32,6 +32,7 @@
 #include "../../core/ewma.h"
 #include "../../platform/plat.h"
 #include "../common/sl_msg.h"
+#include "../common/sl_sched.h"
 #ifdef SL_TRIAGE
 #include "../../triage/triage_feat.h"
 #endif
@@ -191,6 +192,7 @@ static void *audit_main(void *arg) {   /* the only thread that touches the audit
     (void)arg;
     if (plat_set_fifo(writer_prio) != 0)
         plat_log(PLAT_WARN, "watchdog: audit writer SCHED_FIFO %d not permitted", writer_prio);
+    sl_log_sched("watchdog audit writer");
     while (q_pop(&QA, &it)) audit_write(it.text);
     q_mark_done(&QA);
     return NULL;
@@ -201,6 +203,7 @@ static void *other_main(void *arg) {   /* console alarm lines and metrics.csv */
     (void)arg;
     if (plat_set_fifo(writer_prio) != 0)
         plat_log(PLAT_WARN, "watchdog: console writer SCHED_FIFO %d not permitted", writer_prio);
+    sl_log_sched("watchdog console writer");
     while (q_pop(&QO, &it)) {
         if (it.kind == Q_METRIC) { if (metrics) { fputs(it.text, metrics); fflush(metrics); } }
         else { fputs(it.text, stdout); fflush(stdout); }
@@ -241,6 +244,7 @@ static void *triage_main(void *arg) {
     (void)arg;
     if (plat_set_fifo(TRIAGE_FWD_PRIO) != 0)
         plat_log(PLAT_WARN, "watchdog: triage forwarder SCHED_FIFO %d not permitted", TRIAGE_FWD_PRIO);
+    sl_log_sched("watchdog triage forwarder");
     for (;;) {
         int ok;
         pthread_mutex_lock(&TQ.mu);
@@ -363,6 +367,7 @@ int main(int argc, char **argv) {
 #endif
     if (plat_set_fifo(prio) != 0)
         plat_log(PLAT_WARN, "watchdog: SCHED_FIFO %d not permitted, running at default priority", prio);
+    sl_log_sched("watchdog");
 
     sl_ewma_init(&det, alpha, z_on, z_off, warmup);
     q_push(Q_AUDIT, "watchdog|CONFIG|ewma_alpha=%g z_thresh=%.1f z_clear=%.1f warmup=%u\n", alpha, z_on, z_off, warmup);

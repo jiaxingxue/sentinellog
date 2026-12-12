@@ -6,7 +6,17 @@ on:
 jobs:
   linux-dev-build:
     # Linux only. The QNX SDK is never used in CI (licence: it stays on the developer's laptop).
+    # SPEC section 7.4: TRIAGE=0 (default, required) and TRIAGE=1 (optional ML triage add-on).
+    # TRIAGE=1 is allowed to fail until the add-on lands; then drop continue-on-error so both are required.
+    name: linux-dev-build (TRIAGE=${{ matrix.triage }})
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        triage: [0, 1]
+    continue-on-error: ${{ matrix.triage == 1 }}
+    env:
+      TRIAGE: ${{ matrix.triage }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

@@ -1,0 +1,38 @@
+== scenario tamper  (target root@localhost port 2222, 2026-12-12T04:40:24Z)
+source: results/current/kill-logger/audit.log  (auditlogd head: seq=27 head=41e05b4b26e7777541171fe17a6c11f26b9ea4e1e6398c5b09f38fcc94b6c730)
+first ALARM record: seq=11, last record: seq=27
+PASS: original log verifies INTACT
+--- edit: hide the alarm (value lowered)
+CHAIN BROKEN: 1 problem(s)
+  line 11 seq 11: HASH_MISMATCH - record content was altered after it was written
+head check: not done (no --expect-head and no AUDITLOG_STATUS in run.log)
+PASS: edit: hide the alarm (value lowered) detected
+--- edit + rehash (smarter attacker)
+CHAIN BROKEN: 1 problem(s)
+  line 12 seq 12: CHAIN_BREAK - prev does not match the previous record's hash (record deleted, inserted or reordered before this line)
+head check: not done (no --expect-head and no AUDITLOG_STATUS in run.log)
+PASS: edit + rehash (smarter attacker) detected
+--- delete the alarm record
+CHAIN BROKEN: 2 problem(s)
+  line 11 seq 12: CHAIN_BREAK - prev does not match the previous record's hash (record deleted, inserted or reordered before this line)
+  line 11 seq 12: SEQ_GAP - expected seq 11
+head check: not done (no --expect-head and no AUDITLOG_STATUS in run.log)
+PASS: delete the alarm record detected
+--- reorder two records
+CHAIN BROKEN: 7 problem(s)
+  line 11 seq 12: CHAIN_BREAK - prev does not match the previous record's hash (record deleted, inserted or reordered before this line)
+  line 11 seq 12: SEQ_GAP - expected seq 11
+  line 12 seq 11: CHAIN_BREAK - prev does not match the previous record's hash (record deleted, inserted or reordered before this line)
+  line 12 seq 11: SEQ_GAP - expected seq 13
+  line 12 seq 11: TIME_REVERSAL - timestamp earlier than previous record
+  line 13 seq 13: CHAIN_BREAK - prev does not match the previous record's hash (record deleted, inserted or reordered before this line)
+  line 13 seq 13: SEQ_GAP - expected seq 12
+head check: not done (no --expect-head and no AUDITLOG_STATUS in run.log)
+PASS: reorder two records detected
+--- truncate the newest record (needs auditlogd's head)
+CHAIN BROKEN: 2 problem(s)
+  line 26 seq 26: TRUNCATED - log ends at seq 26 but the recorded head is seq 27
+  line 26 seq 26: HEAD_MISMATCH - last record's hash does not match the recorded head (records at the end were deleted, added or rewritten)
+head check: against command line
+PASS: truncate the newest record (needs auditlogd's head) detected
+== tamper: 0 check(s) failed

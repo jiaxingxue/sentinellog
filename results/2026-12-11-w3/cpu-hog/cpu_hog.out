@@ -1,0 +1,2 @@
+[INFO] cpu_hog: sched=RR prio=10
+[INFO] cpu_hog: 2 busy thread(s) for 40 s
