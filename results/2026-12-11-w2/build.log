@@ -1,0 +1,48 @@
+== qcc version
+cc: targets available in /home/jiaxi/qnx800/host/linux/x86_64/etc/qcc:
+	12.2.0,gcc_ntoaarch64le_cxx
+	12.2.0,gcc_ntox86_64_cxx
+	12.2.0,gcc_ntoaarch64le
+	12.2.0,gcc_ntox86_64_gpp
+== build test_core
+== build chaincat
+== build auditlogd
+platform/plat_qnx.c: In function 'plat_send':
+platform/plat_qnx.c:176:5: warning: passing argument 2 of '__setiov' discards 'const' qualifier from pointer target type [-Wdiscarded-qualifiers]
+  176 |     SETIOV(&siov[1], buf, len);
+      |     ^~~~~~
+In file included from /home/jiaxi/qnx800/target/qnx/usr/include/fcntl.h:27,
+                 from /home/jiaxi/qnx800/target/qnx/usr/include/sys/dispatch.h:22,
+                 from platform/plat_qnx.c:18:
+/home/jiaxi/qnx800/target/qnx/usr/include/unistd.h:378:85: note: expected 'void * const' but argument is of type 'const void *'
+  378 | static __ALWAYS_INLINE __ARTIFICIAL void __setiov(iov_t * const __iov, void * const __addr, const size_t __len)
+      |                                                                        ~~~~~~~~~~~~~^~~~~~
+== build watchdog
+platform/plat_qnx.c: In function 'plat_send':
+platform/plat_qnx.c:176:5: warning: passing argument 2 of '__setiov' discards 'const' qualifier from pointer target type [-Wdiscarded-qualifiers]
+  176 |     SETIOV(&siov[1], buf, len);
+      |     ^~~~~~
+In file included from /home/jiaxi/qnx800/target/qnx/usr/include/fcntl.h:27,
+                 from /home/jiaxi/qnx800/target/qnx/usr/include/sys/dispatch.h:22,
+                 from platform/plat_qnx.c:18:
+/home/jiaxi/qnx800/target/qnx/usr/include/unistd.h:378:85: note: expected 'void * const' but argument is of type 'const void *'
+  378 | static __ALWAYS_INLINE __ARTIFICIAL void __setiov(iov_t * const __iov, void * const __addr, const size_t __len)
+      |                                                                        ~~~~~~~~~~~~~^~~~~~
+== build sensor_sim
+platform/plat_qnx.c: In function 'plat_send':
+platform/plat_qnx.c:176:5: warning: passing argument 2 of '__setiov' discards 'const' qualifier from pointer target type [-Wdiscarded-qualifiers]
+  176 |     SETIOV(&siov[1], buf, len);
+      |     ^~~~~~
+In file included from /home/jiaxi/qnx800/target/qnx/usr/include/fcntl.h:27,
+                 from /home/jiaxi/qnx800/target/qnx/usr/include/sys/dispatch.h:22,
+                 from platform/plat_qnx.c:18:
+/home/jiaxi/qnx800/target/qnx/usr/include/unistd.h:378:85: note: expected 'void * const' but argument is of type 'const void *'
+  378 | static __ALWAYS_INLINE __ARTIFICIAL void __setiov(iov_t * const __iov, void * const __addr, const size_t __len)
+      |                                                                        ~~~~~~~~~~~~~^~~~~~
+== done (rc=0)
+total 144
+-rwxrwxrwx 1 jiaxi jiaxi 33944 Dec 11 15:58 auditlogd
+-rwxrwxrwx 1 jiaxi jiaxi 18848 Dec 11 15:57 chaincat
+-rwxrwxrwx 1 jiaxi jiaxi 23880 Dec 11 15:58 sensor_sim
+-rwxrwxrwx 1 jiaxi jiaxi 31848 Dec 11 15:57 test_core
+-rwxrwxrwx 1 jiaxi jiaxi 29240 Dec 11 15:58 watchdog
