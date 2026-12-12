@@ -3,11 +3,11 @@
 # Usage: scripts/run-qemu-demo.sh [ssh-target]   (default: root@localhost)
 # Default networking is QEMU user-mode with sshd forwarded to localhost:2222, as started by
 # scripts/run-qemu-usernet.sh (what works in WSL2; see results/2026-12-11-w1/).
-# Override the port with QNX_SSH_PORT=22 for bridge networking.
+# Override the port with SL_SSH_PORT=22 for bridge networking.
 # Writes target output to results/current/ for collect-results.sh.
 set -u
 TARGET="${1:-root@localhost}"
-PORT="${QNX_SSH_PORT:-2222}"
+PORT="${SL_SSH_PORT:-2222}"
 # LogLevel=ERROR keeps OpenSSH's post-quantum key-exchange warning out of the result files.
 SSH="ssh -p $PORT -o LogLevel=ERROR"
 SCP="scp -P $PORT -o LogLevel=ERROR"

@@ -1,9 +1,10 @@
 # Shared helpers for the Window 3 demo scenarios (sourced, not run). Host side, bash.
 # Target: QNX 8.0 in QEMU with user-mode networking, sshd on localhost:2222
-# (scripts/run-qemu-usernet.sh). Override with QNX_TARGET=root@host and QNX_SSH_PORT=22.
+# (scripts/run-qemu-usernet.sh). Override with SL_TARGET=root@host and SL_SSH_PORT=22.
+# (Not QNX_*: qnxsdp-env.sh sets QNX_TARGET to the SDK path, which broke the first W3 run.)
 set -u
-TARGET="${QNX_TARGET:-root@localhost}"
-PORT="${QNX_SSH_PORT:-2222}"
+TARGET="${SL_TARGET:-root@localhost}"
+PORT="${SL_SSH_PORT:-2222}"
 SSH="ssh -p $PORT -o LogLevel=ERROR"
 SCP="scp -P $PORT -o LogLevel=ERROR"
 B=build/qnx
