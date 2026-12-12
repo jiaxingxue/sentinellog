@@ -31,6 +31,8 @@
 #include "../../core/hashchain.h"
 #include "../../platform/plat.h"
 #include "al_store.h"
+#include "../../apps/common/sl_sched.h"
+#include <sys/neutrino.h>   /* ChannelCreate, ChannelDestroy, _NTO_CHF_* */
 
 /* QNX 8.0 Library Reference pages for the resource-manager calls below
  * (https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/...):
@@ -108,13 +110,14 @@ int main(int argc, char **argv) {
     dispatch_t *dpp;
     dispatch_context_t *ctp;
     resmgr_attr_t rattr;
-    int opt, id, rc;
+    int opt, id, rc, chid;
 
     while ((opt = getopt(argc, argv, "o:")) != -1)
         if (opt == 'o') path = optarg;
 
     if (plat_set_fifo(AUDITLOGD_PRIO) != 0)
         plat_log(PLAT_WARN, "auditlogd: SCHED_FIFO %d not permitted", AUDITLOGD_PRIO);
+    sl_log_sched("auditlogd");
     if (al_store_open(&store, path, (int)getpid()) == -1) {
         plat_log(PLAT_ERR, "auditlogd: cannot open log %s: %s", path, strerror(errno));
         return EXIT_FAILURE;
@@ -123,9 +126,25 @@ int main(int argc, char **argv) {
         plat_log(PLAT_WARN, "auditlogd: existing log failed verification; kept aside, new chain started");
     plat_log(PLAT_INFO, "auditlogd: %s", store.boot_msg);
 
-    /* Library Reference: dispatch_create()
-     * https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/d/dispatch_create.html */
-    if ((dpp = dispatch_create()) == NULL) { plat_log(PLAT_ERR, "auditlogd: dispatch_create: %s", strerror(errno)); return EXIT_FAILURE; }
+    /* Run at SPEC section 1's fixed priority 20. By default a QNX server thread takes on the priority
+     * of each client whose message it receives (priority inheritance), which is why Window 2's pidin
+     * showed "10f" after a shell client at priority 10. _NTO_CHF_FIXED_PRIORITY turns that off for this
+     * channel; _NTO_CHF_UNBLOCK and _NTO_CHF_DISCONNECT are the flags a resource manager's channel
+     * needs (dispatch_create_channel() page).
+     * Library Reference: ChannelCreate()
+     *   https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/c/channelcreate.html
+     * Library Reference: dispatch_create_channel()
+     *   https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/d/dispatch_create_channel.html */
+    chid = ChannelCreate(_NTO_CHF_FIXED_PRIORITY | _NTO_CHF_UNBLOCK | _NTO_CHF_DISCONNECT);
+    dpp = chid == -1 ? NULL : dispatch_create_channel(chid, 0);
+    if (dpp == NULL) {
+        plat_log(PLAT_WARN, "auditlogd: fixed-priority channel failed (%s); using dispatch_create(), "
+                 "priority will follow clients", strerror(errno));
+        if (chid != -1) ChannelDestroy(chid);
+        /* Library Reference: dispatch_create()
+         * https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/d/dispatch_create.html */
+        if ((dpp = dispatch_create()) == NULL) { plat_log(PLAT_ERR, "auditlogd: dispatch_create: %s", strerror(errno)); return EXIT_FAILURE; }
+    }
 
     memset(&rattr, 0, sizeof rattr);
     rattr.nparts_max = 1;

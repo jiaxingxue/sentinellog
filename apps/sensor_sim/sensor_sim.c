@@ -13,6 +13,7 @@
  */
 #include "../../platform/plat.h"
 #include "../common/sl_msg.h"
+#include "../common/sl_sched.h"
 #include <errno.h>
 #include <math.h>
 #include <stdio.h>
@@ -108,6 +109,7 @@ int main(int argc, char **argv) {
 
     if (plat_set_fifo(prio) != 0)
         plat_log(PLAT_WARN, "sensor_sim: SCHED_FIFO %d not permitted, running at default priority", prio);
+    sl_log_sched("sensor_sim");
     if (plat_periodic_start(period_us * 1000ULL) != 0) {
         plat_log(PLAT_ERR, "sensor_sim: periodic timer failed: %s", strerror(errno));
         return 1;

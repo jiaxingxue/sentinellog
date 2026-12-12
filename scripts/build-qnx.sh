@@ -23,6 +23,7 @@ build auditlogd  $QCC -o $OUT/auditlogd  $CORE qnx/auditlogd/al_store.c platform
 # Apps (agent B). plat_qnx.c logs through slog2, so link libslog2 (Library Reference: slog2_register()).
 build watchdog   $QCC -o $OUT/watchdog   core/ewma.c platform/plat_qnx.c apps/watchdog/watchdog.c -lm -lslog2
 build sensor_sim $QCC -o $OUT/sensor_sim platform/plat_qnx.c apps/sensor_sim/sensor_sim.c -lm -lslog2
+build cpu_hog    $QCC -o $OUT/cpu_hog    platform/plat_qnx.c apps/cpu_hog/cpu_hog.c -lm -lslog2
 
 echo "== done (rc=$rc)"; ls -l $OUT
 exit $rc

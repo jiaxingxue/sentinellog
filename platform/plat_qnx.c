@@ -173,7 +173,7 @@ int plat_send(plat_chan *c, const void *buf, size_t len) {
     h.m.type = SL_CHAN_MSG_TYPE;
     h.m.len = (uint32_t)len;
     SETIOV(&siov[0], &h, sizeof h);
-    SETIOV(&siov[1], buf, len);
+    SETIOV(&siov[1], (void *)buf, len);   /* SETIOV takes void *; MsgSendv only reads it */
     /* Blocks until the server's MsgReply(); no reply data. Retries on EINTR. */
     for (;;) {
         if (MsgSendv(c->coid, siov, 2, NULL, 0) != -1) return 0;
