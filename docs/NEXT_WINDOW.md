@@ -10,11 +10,11 @@ Scenarios (Chris's priority, before triage):
 - [ ] **CPU hog**: run `cpu_hog` during the demo. Watchdog still shows `deadline_miss=0` (or report the count), and alarm latency is captured in `metrics.csv`
 - [ ] **Tamper + verify**: on the host, edit/delete/reorder a copy of the QNX `audit.log` with `tools/tamper.py`. `verify.py` names the broken record
 - [ ] **Kill the logger**: kill `auditlogd` while the watchdog runs. Alarms keep firing, and an `AUDIT_GAP dropped=<n>` record appears once the logger is back
-- [ ] **Resume on QNX** (not shown in W2: the smoke test deletes `audit.log` first, and `auditlogd.out` only shows `new_chain`): kill `auditlogd`, restart it on the same log, write one record, then verify `CHAIN INTACT` and look for a resume line in `auditlogd.out`
+- [ ] **Resume on QNX** (not shown in W2: the smoke test deletes `audit.log` first, and `auditlogd.out` only shows `new_chain`): covered by `scenario-kill-logger.sh` in `run-all.sh`. It runs `kill -9` on `auditlogd`, restarts it on the same log, and checks for a `BOOT` record with `resumed seq=`. Then `CHAIN INTACT`
 
 Checks:
 - [ ] `build.log` has no `-Wdiscarded-qualifiers` warning at `plat_qnx.c:176` (B's fix)
-- [ ] Priorities: `watchdog` and `sensor_sim` log their policy and priority at start-up (expect FIFO 30 / FIFO 40). W2 `pidin` showed `auditlogd` at `10f`. FIFO works, but 10 is not SPEC's 20, possibly QNX priority inheritance from the client while blocked in RECEIVE. This is unverified; B is checking and fixing.
+- [ ] Priorities: `watchdog` and `sensor_sim` log their policy and priority at start-up (expect FIFO 30 / FIFO 40). W2 `pidin` showed `auditlogd` at `10f`, which looks like priority inheritance from the client while blocked in RECEIVE. #21 sets `_NTO_CHF_FIXED_PRIORITY` on its channel (QNX 8.0 `ChannelCreate()` doc: "suppress priority inheritance when receiving messages") and logs `sched=FIFO prio=N`. Expect `20f` in `pidin.txt` and `sched=FIFO prio=20` in `auditlogd.out`.
 - [ ] Optional, only if the scenarios are done: triage build `TRIAGE=1` (when its PRs exist)
 
 The scenarios are scripted in `qnx/demo/` (PR #21, B). One command runs them all: `./qnx/demo/run-all.sh`.
