@@ -101,6 +101,25 @@ class TriageVerifyTests(unittest.TestCase):
             self.assertIn("Advisory triage", html)
             self.assertIn("not a diagnosis", html)
 
+    def test_off_then_on_in_one_chain_is_clean(self):
+        # run-qemu-demo.sh --triage: the normal demo (triage off), then the -T replay, in one chain.
+        off = "".join(l + "\n" for l in events("watchdog|CONFIG|triage=off\n", SHA12).splitlines()
+                      if "|TRIAGE|" not in l)
+        on = events("watchdog|CONFIG|triage=on model=%s\n" % SHA12, SHA12).split("\n", 1)[1]   # no 2nd BOOT
+        rc, out = run(off + on)
+        self.assertEqual(rc, 0, out)
+        self.assertIn("triage: off -> on, model %s matches" % SHA12, out)
+
+    def test_on_then_off_with_triage_records_is_flagged(self):
+        on = events("watchdog|CONFIG|triage=on model=%s\n" % SHA12, SHA12)
+        off = ("watchdog|CONFIG|triage=off\n"
+               "watchdog|ALARM|alarm_id=1 value=5.53 z=15.0 latency_us=30\n"
+               "triage|TRIAGE|alarm_id=1 class=TRANSIENT conf=1.00 model=%s triage_us=3\n" % SHA12)
+        rc, out = run(on + off)
+        self.assertEqual(rc, 1)
+        self.assertEqual(out.count("TRIAGE_WHILE_OFF"), 1)   # only the record after the off CONFIG
+        self.assertIn("mode on -> off", out)
+
 
 if __name__ == "__main__":
     unittest.main()

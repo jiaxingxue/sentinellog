@@ -202,38 +202,49 @@ def model_sha12(path):
 
 def triage_check(records, model_path=DEFAULT_MODEL):
     """SPEC 7.3/7.4: triage mode, model hash, and TRIAGE records while the mode is off.
-    Returns (info dict, problems). Triage labels are advisory; this only checks consistency."""
+    A chain can hold several runs (a demo with and without triage, or a resumed chain): each
+    "CONFIG triage=..." record starts a segment, and each TRIAGE record is checked against the
+    latest one before it. Returns (info dict, problems). Labels are advisory; this checks consistency."""
     problems = []
-    mode, cfg_model = None, None
+    want = model_sha12(model_path)
+    segments = []          # [{"mode", "model", "line", "records"}]
+    cur = None
+    tri = []
+    classes = {}
     for r in records:
         if r["type"] == "CONFIG" and r["msg"].startswith("triage="):
             k = kv(r["msg"])
-            if mode is not None and k.get("triage") != mode:
-                problems.append({"line": r["line"], "seq": r["seq"], "kind": "TRIAGE_MODE_CHANGED",
-                                 "detail": "triage mode changed from %s to %s in one run" % (mode, k.get("triage"))})
-            mode, cfg_model = k.get("triage"), k.get("model")
-    tri = [r for r in records if r["type"] == "TRIAGE"]
-    want = model_sha12(model_path)
-    if mode == "on" and want is not None and cfg_model != want:
-        problems.append({"line": None, "seq": None, "kind": "TRIAGE_MODEL_MISMATCH",
-                         "detail": "CONFIG model=%s but %s has sha256 %s" % (cfg_model, model_path, want)})
-    classes = {}
-    for r in tri:
-        k = kv(r["msg"])
-        classes[k.get("class", "?")] = classes.get(k.get("class", "?"), 0) + 1
-        if mode == "off":
-            problems.append({"line": r["line"], "seq": r["seq"], "kind": "TRIAGE_WHILE_OFF",
-                             "detail": "TRIAGE record while the run's triage mode is off"})
-        elif mode == "on" and (k.get("model") != cfg_model or (want is not None and k.get("model") != want)):
-            problems.append({"line": r["line"], "seq": r["seq"], "kind": "TRIAGE_MODEL_MISMATCH",
-                             "detail": "TRIAGE model=%s, expected %s" % (k.get("model"), want or cfg_model)})
+            cur = {"mode": k.get("triage"), "model": k.get("model"), "line": r["line"], "records": 0}
+            segments.append(cur)
+            if cur["mode"] == "on" and want is not None and cur["model"] != want:
+                problems.append({"line": r["line"], "seq": r["seq"], "kind": "TRIAGE_MODEL_MISMATCH",
+                                 "detail": "CONFIG model=%s but %s has sha256 %s" % (cur["model"], model_path, want)})
+        elif r["type"] == "TRIAGE":
+            k = kv(r["msg"])
+            tri.append(r)
+            classes[k.get("class", "?")] = classes.get(k.get("class", "?"), 0) + 1
+            if cur is None:
+                continue   # no mode recorded (older logs): nothing to check against
+            cur["records"] += 1
+            if cur["mode"] == "off":
+                problems.append({"line": r["line"], "seq": r["seq"], "kind": "TRIAGE_WHILE_OFF",
+                                 "detail": "TRIAGE record in a run whose triage mode is off (CONFIG at line %d)"
+                                 % cur["line"]})
+            elif cur["mode"] == "on" and (k.get("model") != cur["model"] or
+                                          (want is not None and k.get("model") != want)):
+                problems.append({"line": r["line"], "seq": r["seq"], "kind": "TRIAGE_MODEL_MISMATCH",
+                                 "detail": "TRIAGE model=%s, expected %s" % (k.get("model"), want or cur["model"])})
     us = []
     for r in tri:
         try:
             us.append(int(kv(r["msg"]).get("triage_us", "")))
         except ValueError:
             pass
-    info = {"mode": mode or "not recorded", "model": cfg_model, "expected_model": want,
+    modes = [sg["mode"] for sg in segments]
+    on_models = sorted({sg["model"] for sg in segments if sg["mode"] == "on"})
+    info = {"mode": " -> ".join(modes) if modes else "not recorded",
+            "model": on_models[0] if len(on_models) == 1 else (",".join(on_models) or None),
+            "expected_model": want, "segments": segments,
             "records": len(tri), "classes": classes,
             "review_human": sum(1 for r in tri if "review=human" in r["msg"].split()),
             "triage_us_max": max(us) if us else None}
@@ -241,12 +252,12 @@ def triage_check(records, model_path=DEFAULT_MODEL):
 
 
 def triage_text(info, problems):
-    if info["mode"] != "on" and not info["records"]:
+    if "on" not in info["mode"].split(" -> ") and not info["records"]:
         return "triage: %s" % info["mode"]
     if problems:
         return "triage: PROBLEM - %d issue(s) (mode %s)" % (len(problems), info["mode"])
-    return ("triage: on, model %s matches triage/triage_model.h, %d advisory label(s) %s, review=human %d, "
-            "max triage_us %s" % (info["model"], info["records"],
+    return ("triage: %s, model %s matches triage/triage_model.h, %d advisory label(s) %s, review=human %d, "
+            "max triage_us %s" % (info["mode"], info["model"], info["records"],
                                   " ".join("%s=%d" % kv_ for kv_ in sorted(info["classes"].items())) or "-",
                                   info["review_human"], info["triage_us_max"]))
 
