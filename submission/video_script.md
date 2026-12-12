@@ -16,12 +16,12 @@
 | 4 | 0:50–1:20 | **Scenario 1, CPU hog.** Host terminal: `bash qnx/demo/scenario-cpu-hog.sh`. Highlight `cpu_hog: 2 busy thread(s)`, the `ALARM … latency_us=` line, `deadline_miss=0`, and the PASS lines | "First, load. Two busy threads eat the CPU while the sampler runs for thirty seconds. A fault is injected at sample fifteen hundred. The alarm fires [13] microseconds after its sample, with zero missed deadlines in three thousand periods. Those are our own software's numbers." (~45 words) |
 | 5 | 1:20–1:55 | **Scenario 2, kill auditlogd.** `bash qnx/demo/scenario-kill-logger.sh`. Highlight `killed auditlogd (kill -9)`, `ls: /dev/auditlog: No such file`, the second `ALARM` line, `resumed seq=…`, and `AUDIT_GAP dropped=[12]` | "Now I kill the logger with kill minus nine. Slash dev slash auditlog is gone, but the next fault still raises an alarm. When the logger restarts, it picks up the same chain. The watchdog writes one gap record: [twelve] entries missed while it was down. The chain is still intact." (~50 words) |
 | 6 | 1:55–2:30 | **Scenario 3, tamper + verify.** `bash qnx/demo/scenario-tamper.sh`. Show the original `CHAIN INTACT`, then `edit` → `line 11 … HASH_MISMATCH`, `edit + rehash` → `CHAIN_BREAK`, and `truncate` → `TRUNCATED … HEAD_MISMATCH` | "Back on the host, I attack that real QNX log. I lower the alarm's value, and the verifier points to that exact line. A smarter attacker recomputes the hash, and the next link breaks. Cutting off the newest record is caught by checking against the head the logger reported." (~48 words) |
-| 7 | 2:30–2:40 | `== summary` block: all PASS, `run-all rc=0`. Then the README evidence table | "All nineteen checks pass on QNX. Every claim in the README links to the log that shows it." (~18 words) |
+| 7 | 2:30–2:40 | `== summary` block: all PASS, `run-all rc=0`. Then the README evidence table | "All [twenty] checks pass on QNX. Every claim in the README links to the log that shows it." (~18 words) |
 | 8 | 2:40–2:47 | Closing card: repo URL, "Built solo by Chris Xue, Dec 2026" | "SentinelLog. Alarms on time, records you can trust. Code and a codelab are on GitHub." (~15 words) |
 
 **Total:** about 2:47. If a take runs long, shorten scene 2 first, then show only the `edit` and `truncate` attacks in scene 6.
 
-Words in [brackets] are the W3 values. Replace them with your recording's numbers.
+Words in [brackets] are the W3 values. Replace them with your recording's numbers. The check count is the exception: W3 had 19 checks, and after #30 the run has 20 (cpu-hog 8, kill-logger 6, tamper 6), so say what your summary shows.
 
 ## Shot list for the laptop window
 
