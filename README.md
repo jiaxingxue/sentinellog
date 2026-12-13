@@ -101,7 +101,7 @@ SentinelLog wants fixed priorities (`sensor_sim` 40, `watchdog` 30, `auditlogd` 
 
 ## Metrics
 
-All figures describe **SentinelLog's own behaviour** (alarm latency, deadline misses, triage time). They are not benchmarks of QNX and not comparisons with any other OS. They were measured in QEMU, an emulated target, so they show how our software behaves rather than what a given piece of hardware would do.
+All figures describe **SentinelLog's own behaviour** (alarm latency, deadline misses, audit writes dropped). They are not benchmarks of QNX and not comparisons with any other OS. They were measured in QEMU, an emulated target, so they show how our software behaves rather than what a given piece of hardware would do.
 
 `alarm_latency_us` is the time from the sample's timestamp to the moment the watchdog raises the alarm (SPEC §5).
 

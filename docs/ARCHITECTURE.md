@@ -13,10 +13,9 @@ flowchart LR
         SIM["sensor_sim<br/>SCHED_FIFO 40<br/>10 ms timer pulse"]
         WD["watchdog<br/>SCHED_FIFO 30<br/>EWMA / z-score"]
         ALARM(["ALARM raised<br/>same period"])
-        TRI["triage (optional, off by default)<br/>SCHED_FIFO 10<br/>advisory label only"]
         RM["auditlogd<br/>SCHED_FIFO 20<br/>resource manager<br/>/dev/auditlog"]
         LOG[("audit.log<br/>SHA-256 hash chain<br/>one JSON line per record")]
-        HOG["cpu_hog<br/>SCHED_OTHER<br/>demo load"]
+        HOG["cpu_hog<br/>SCHED_RR 10<br/>demo load"]
     end
     subgraph HOST["Host (laptop)"]
         VER["host/verify.py<br/>chain check + HTML report"]
@@ -25,16 +24,14 @@ flowchart LR
     SIM -- "sample (MsgSend)" --> WD
     WD --> ALARM
     WD -. "write() O_NONBLOCK<br/>src|type|msg" .-> RM
-    TRI -. "write() TRIAGE record" .-> RM
-    ALARM -. "alarm_id" .-> TRI
     RM --> LOG
     LOG -- "copied off target" --> VER
 ```
 
 - **Solid arrows** are the alarm path. It must never wait on the logger.
 - **Dotted arrows** are audit writes. The watchdog opens `/dev/auditlog` with `O_NONBLOCK`. If a write fails, it counts the drop and later writes one `AUDIT_GAP` record (SPEC §1, §2).
-- Priorities follow SPEC §1: sampler 40 > watchdog 30 > auditlogd 20 > triage 10 > cpu_hog (SCHED_OTHER).
-- `triage` is the gated add-on from SPEC §7. It is built only with `TRIAGE=1`, and its output is an *advisory label for human review*, not a diagnostic function.
+- Priorities follow SPEC §1: sampler 40 > watchdog 30 > auditlogd 20. The demo load, `cpu_hog`, runs below them at round-robin 10.
+- SPEC §7 describes an optional ML triage add-on. It was prototyped, but it was cut from the submission because its classifier did not match the reference on QNX. The shipped build is `TRIAGE=0`, and nothing here depends on it.
 
 ## 2. The hash chain
 
