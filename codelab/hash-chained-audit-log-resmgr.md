@@ -16,7 +16,8 @@ Before opening the PR to qnx/codelabs yourself:
   1. Run every step once by hand on your QEMU target, and replace any "Expected output" that differs.
   2. Set `published` to the day the codelab goes live, and copy this file to markdown/<folder>/hash-chained-audit-log-resmgr.md in your fork.
   3. Run `claat export` as that repo's README says, and check that it renders.
-Expected outputs marked "from results/..." were copied from SentinelLog's own QNX runs.
+Expected outputs marked "from results/..." were copied from the W4 evidence run (results/2026-12-12-w1), which used the code on main. Anything else is marked TODO, to be captured in your Sunday hand-run.
+Deadline: if the hand-run isn't done by Mon noon PT, skip the codelab bonus, and video scene 8 stays without the codelab mention.
 -->
 
 # Build a Hash-Chained Audit-Log Resource Manager on QNX 8.0 in QEMU
@@ -170,7 +171,7 @@ dpp  = dispatch_create_channel(chid, 0);
 
 Why? QNX message passing uses **priority inheritance**. A thread that receives a message runs at the sender's priority until its next receive ([Priority inheritance and messages](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.sys_arch/topic/ipc_Priority_inheritance_messages.html)). This is usually what you want, because it prevents priority inversion.
 
-In SentinelLog, though, the logger should stay at a fixed priority of 20, below the alarm path, whoever writes to it. An early QNX run showed the logger at `10f` in `pidin`, because a shell at priority 10 had just written to it. `_NTO_CHF_FIXED_PRIORITY` turns inheritance off for this channel ([`ChannelCreate()`](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/c/channelcreate.html)). `_NTO_CHF_UNBLOCK` and `_NTO_CHF_DISCONNECT` are the flags a resource manager's channel needs.
+In SentinelLog, though, the logger should stay at a fixed priority of 20, below the alarm path, whoever writes to it. An early QNX run showed the logger at `10f` in `pidin`, because a priority-10 client had just written to it. `_NTO_CHF_FIXED_PRIORITY` turns inheritance off for this channel ([`ChannelCreate()`](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/c/channelcreate.html)). `_NTO_CHF_UNBLOCK` and `_NTO_CHF_DISCONNECT` are the flags a resource manager's channel needs.
 
 After this change, `pidin` under CPU load shows (from `results/2026-12-12-w1/cpu-hog/pidin.txt`):
 
@@ -289,12 +290,14 @@ echo "watchdog|ALARM_CLEAR|alarm_id=1" > /dev/auditlog
 cat /dev/auditlog
 ```
 
-Expected output (from `results/2026-12-11-w2/run.log`; your date and hash will differ):
+Expected output (the `ls` line is from `results/2026-12-12-w1/demo.log`; your date and hash will differ):
 
 ```
-nrw-rw-rw-  1 root root 0 2026-12-11 23:59 /dev/auditlog
-seq=3 head=f620372e5c3906ce8b93269a3576fa907606e423dca51913112eb7585b49f4f5
+nrw-rw-rw-  1 root root 0 2026-12-13 01:11 /dev/auditlog
+seq=3 head=<64 hex characters>
 ```
+
+<!-- TODO(Chris, Sunday hand-run): paste the real `cat /dev/auditlog` line from this exact sequence. W4 has no capture of this step, so the line above is a placeholder. -->
 
 The `n` at the start of the mode is the named special file you created with `S_IFNAM`. `seq=3` is the BOOT record that `auditlogd` writes at start-up, plus your two events.
 

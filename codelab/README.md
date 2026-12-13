@@ -1,9 +1,11 @@
 # Codelab: Build a hash-chained audit-log resource manager on QNX 8.0 in QEMU
 
-> **Status: FULL DRAFT (Dec 13, 2026).** The codelab itself is [`hash-chained-audit-log-resmgr.md`](hash-chained-audit-log-resmgr.md), written in the [qnx/codelabs](https://github.com/qnx/codelabs) claat format with that repo's metadata header. Its code excerpts come from `qnx/auditlogd/auditlogd.c` on `main`. Its QNX outputs come from `results/2026-12-11-w2` and `results/2026-12-12-w1`. The host-side commands (chaincat, verify.py, tamper.py) were run on Linux, and their output matches the draft.
+> **Status: FULL DRAFT (Dec 13, 2026).** The codelab itself is [`hash-chained-audit-log-resmgr.md`](hash-chained-audit-log-resmgr.md), written in the [qnx/codelabs](https://github.com/qnx/codelabs) claat format with that repo's metadata header. Its code excerpts come from `qnx/auditlogd/auditlogd.c` on `main`. Its QNX outputs come only from the W4 evidence run, `results/2026-12-12-w1`. The `cat /dev/auditlog` output after the two hand-written events has no W4 capture, so it is marked as a TODO for Chris's Sunday hand-run. The host-side commands (chaincat, verify.py, tamper.py) were run on Linux, and their output matches the draft.
 >
 > **Before Chris opens the PR to qnx/codelabs himself (agents never do):**
-> 1. Run every target step once by hand in QEMU, and fix any output that differs. The malformed-write step has not been run on QNX yet. The `slay`/restart step has only been run through the demo scripts.
+> **Deadline:** if the hand-run isn't done by **Mon Dec 14, noon PT**, skip the codelab bonus, and video scene 8 stays without the codelab mention.
+>
+> 1. Run every target step once by hand in QEMU, fix any output that differs, and fill in the TODO. The malformed-write step has not been run on QNX yet. The `slay`/restart step has only been run through the demo scripts.
 > 2. Set `published:` and copy the file to `markdown/<folder>/hash-chained-audit-log-resmgr.md` in a fork.
 > 3. Run `claat export` as that repo's README says, and check that it renders. Then open the PR and put its URL in the Devpost bonus field.
 >
