@@ -2,7 +2,7 @@
 
 This page explains how SentinelLog fits together. The interface contract is `docs/SPEC.md`; if this page and the SPEC ever disagree, the SPEC wins.
 
-> **Status (Dec 10, 2026):** design view. The QNX parts (`qnx/auditlogd`, `platform/plat_qnx.c`) are drafts that have not yet been compiled with `qcc`. Nothing here is a QNX result until it appears in `results/`.
+> **Status (Dec 13, 2026):** the design shown here has been built with `qcc` and run on QNX 8.0 in QEMU. The evidence is in `results/`, and the README's "Evidence of QNX use" table links to it.
 
 ## 1. Components and data flow
 
@@ -53,7 +53,7 @@ Each record's `hash` is SHA-256 of its own body, and the body includes `prev`, t
 
 `host/verify.py` reports the first line where any of these checks fails.
 
-**Limit: the end of the log.** The chain alone can't tell that the newest records were cut off, or that the tail was rewritten from some point onward (the attacker can recompute the hashes, since there is no secret). To catch that, compare the log's last hash with a head recorded elsewhere: `cat /dev/auditlog` prints `seq=<n> head=<hash>` (SPEC §3), and `scripts/run-qemu-demo.sh` records that line in `run.log` as `AUDITLOG_STATUS seq=<n> head=<hash>` after the last write. `host/verify.py` then checks the log's end against it automatically when `run.log` sits next to `audit.log` (output ends with `head check: against <file>`), or explicitly with `--expect-head`. The QNX side of this is not yet verified (needs-laptop). Periodic signing of the head is listed as future work.
+**Limit: the end of the log.** The chain alone can't tell that the newest records were cut off, or that the tail was rewritten from some point onward (the attacker can recompute the hashes, since there is no secret). To catch that, compare the log's last hash with a head recorded elsewhere: `cat /dev/auditlog` prints `seq=<n> head=<hash>` (SPEC §3), and `scripts/run-qemu-demo.sh` records that line in `run.log` as `AUDITLOG_STATUS seq=<n> head=<hash>` after the last write. `host/verify.py` then checks the log's end against it automatically when `run.log` sits next to `audit.log` (output ends with `head check: against <file>`), or explicitly with `--expect-head`. On QNX, the Window 4 tamper scenario shows it catching a cut-off record (`results/2026-12-12-w1/tamper/`). Periodic signing of the head is listed as future work.
 
 ## 3. One alarm, end to end
 
