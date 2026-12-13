@@ -16,6 +16,8 @@ mkdir -p "$R"
 B=build/qnx
 
 echo "Target: $TARGET port $PORT" | tee "$R/run.log"
+# Stop processes left from an earlier run: scp cannot overwrite a running /tmp/auditlogd (W3 note).
+$SSH "$TARGET" 'for p in sensor_sim watchdog cpu_hog auditlogd; do slay -f $p >/dev/null 2>&1; done; sleep 1; true' 2>&1 | tee -a "$R/run.log"
 $SCP $B/test_core $B/auditlogd $B/chaincat $B/watchdog $B/sensor_sim "$TARGET:/tmp/" 2>&1 | tee -a "$R/run.log"
 
 $SSH "$TARGET" 'uname -a' > "$R/uname.txt" 2>&1

@@ -25,7 +25,13 @@ push() {
   for f in auditlogd watchdog sensor_sim cpu_hog; do
     [ -f "$B/$f" ] || { log "ERROR: $B/$f missing - run ./scripts/build-qnx.sh first"; exit 1; }
   done
-  $SCP "$B/auditlogd" "$B/watchdog" "$B/sensor_sim" "$B/cpu_hog" qnx/demo/target/*.sh "$TARGET:/tmp/" 2>&1 | tee -a "$R/run.log"
+  # Stop anything left from an earlier run first: a running /tmp/auditlogd cannot be overwritten,
+  # and the scp failure would leave the OLD binary in place (first W3 run). slay: QNX 8.0 Utilities
+  # Reference https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/s/slay.html
+  $SSH "$TARGET" 'for p in sensor_sim watchdog cpu_hog auditlogd; do slay -f $p >/dev/null 2>&1; done; sleep 1; true' 2>&1 | tee -a "$R/run.log"
+  if ! $SCP "$B/auditlogd" "$B/watchdog" "$B/sensor_sim" "$B/cpu_hog" qnx/demo/target/*.sh "$TARGET:/tmp/" >>"$R/run.log" 2>&1; then
+    log "ERROR: copying binaries to the target failed - see $R/run.log"; exit 1
+  fi
 }
 
 # on_target <cmd>: run a command on the target, output into run.log.
