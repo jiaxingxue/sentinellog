@@ -15,8 +15,11 @@ check "cpu_hog ran (2 busy threads)"                   grep -q 'cpu_hog: 2 busy 
 check "injected excursion alarmed at sample 1500"      grep -q 'ALARM alarm_id=[0-9]* seq=1500 ' "$R/watchdog.out"
 check "sensor_sim: 0 deadline misses under load"       grep -q 'deadline_miss=0 ' "$R/sensor_sim.out"
 check "watchdog: 0 samples lost"                       grep -q 'lost=0 ' "$R/watchdog.out"
-check "sensor_sim ran SCHED_FIFO 40"                   grep -q 'sensor_sim: sched=FIFO prio=40' "$R/sensor_sim.out"
-check "watchdog ran SCHED_FIFO 30"                     grep -q 'watchdog: sched=FIFO prio=30' "$R/watchdog.out"
+# Priorities as pidin saw them mid-run (prio column "40f" = 40, SCHED_FIFO). The start-up log lines
+# alone are not enough: in W3 they said 40/30 while pidin showed 10f (pulse/message priority).
+check "pidin mid-run: sensor_sim at 40f"               grep -Eq 'sensor_sim +40f ' "$R/pidin.txt"
+check "pidin mid-run: watchdog alarm thread at 30f"    grep -Eq '^ *[0-9]+ +1 +[^ ]*watchdog +30f ' "$R/pidin.txt"
+check "pidin mid-run: auditlogd at 20f"                grep -Eq 'auditlogd +20f ' "$R/pidin.txt"
 log "alarm latency (us): $(grep -o 'latency_us=[0-9]*' "$R/watchdog.out" | tr '\n' ' ')"
 log "== cpu-hog: $FAILS check(s) failed"
 exit $FAILS
