@@ -30,9 +30,9 @@ Words in [brackets] are the W4 values (latency 16 µs under load, 12 dropped wri
 3. Record scenes 3–5 against the live target, and scene 6 on the host. Each scenario script can be run on its own.
 4. Push the recorded run's `results/` folder, so the numbers in the video match a folder in the repo.
 
-## Optional segment (gated)
+## Triage
 
-A 15-second "triage off vs on" segment is planned only if the triage add-on is merged before the Sat 6 PM PT hard stop. It must use SPEC §7.5 wording: an *advisory label for human review*, not a diagnostic. If it is added, cut scene 7 to make room.
+Triage was cut (Chris, Dec 12). Don't mention or show it in the video.
 
 ## Open items
 

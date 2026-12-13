@@ -70,7 +70,7 @@ Built solo Dec 8–15, 2026. Runs on **QNX SDP 8.0** in **QEMU x86_64**, compile
 - A drift check alongside the z-score detector (see the honesty note).
 - A multithreaded resource manager and secpol security policies.
 - Running on a Raspberry Pi with a real temperature sensor.
-- The optional advisory triage label (only if it ships; described as an advisory label for human review, never a diagnostic).
+- An advisory triage label for human review (never a diagnostic) that classifies each alarm after it fires. We prototyped one but did not ship it, because it isn't verified on QNX yet.
 
 ## Honesty note
 
