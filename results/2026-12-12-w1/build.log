@@ -1,0 +1,20 @@
+== qcc version
+cc: targets available in /home/jiaxi/qnx800/host/linux/x86_64/etc/qcc:
+	12.2.0,gcc_ntoaarch64le_cxx
+	12.2.0,gcc_ntox86_64_cxx
+	12.2.0,gcc_ntoaarch64le
+	12.2.0,gcc_ntox86_64_gpp
+== build test_core
+== build chaincat
+== build auditlogd
+== build watchdog
+== build sensor_sim
+== build cpu_hog
+== done (rc=0)
+total 164
+-rwxrwxrwx 1 jiaxi jiaxi 34144 Dec 12 17:08 auditlogd
+-rwxrwxrwx 1 jiaxi jiaxi 18848 Dec 12 17:08 chaincat
+-rwxrwxrwx 1 jiaxi jiaxi 19720 Dec 12 17:08 cpu_hog
+-rwxrwxrwx 1 jiaxi jiaxi 24080 Dec 12 17:08 sensor_sim
+-rwxrwxrwx 1 jiaxi jiaxi 31848 Dec 12 17:08 test_core
+-rwxrwxrwx 1 jiaxi jiaxi 29448 Dec 12 17:08 watchdog
