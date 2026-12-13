@@ -1,8 +1,13 @@
-# Codelab (outline): Build a hash-chained audit-log resource manager on QNX 8.0 in QEMU
+# Codelab: Build a hash-chained audit-log resource manager on QNX 8.0 in QEMU
 
-> **Status: OUTLINE v0 (Dec 10, 2026).** Steps and code excerpts will be filled in from the code once it has been built and run on QNX in a laptop window (`results/`). Nothing below is a verified QNX result yet. Every step that needs a QNX target is marked **[needs-laptop]**.
+> **Status: FULL DRAFT (Dec 13, 2026).** The codelab itself is [`hash-chained-audit-log-resmgr.md`](hash-chained-audit-log-resmgr.md), written in the [qnx/codelabs](https://github.com/qnx/codelabs) claat format with that repo's metadata header. Its code excerpts come from `qnx/auditlogd/auditlogd.c` on `main`. Its QNX outputs come from `results/2026-12-11-w2` and `results/2026-12-12-w1`. The host-side commands (chaincat, verify.py, tamper.py) were run on Linux, and their output matches the draft.
 >
-> **Destination:** Chris will convert this to the [qnx/codelabs](https://github.com/qnx/codelabs) format (claat Markdown under `markdown/<folder>/<id>.md`, with the metadata header that repo requires) and open the PR there himself. Agents never open that PR.
+> **Before Chris opens the PR to qnx/codelabs himself (agents never do):**
+> 1. Run every target step once by hand in QEMU, and fix any output that differs. The malformed-write step has not been run on QNX yet. The `slay`/restart step has only been run through the demo scripts.
+> 2. Set `published:` and copy the file to `markdown/<folder>/hash-chained-audit-log-resmgr.md` in a fork.
+> 3. Run `claat export` as that repo's README says, and check that it renders. Then open the PR and put its URL in the Devpost bonus field.
+>
+> The outline below was the plan for the draft. It is kept for reference.
 
 ## Metadata draft (for the qnx/codelabs header)
 
