@@ -1,0 +1,114 @@
+Target: root@localhost port 2222 triage=on
+== test_core on QNX
+SKIP: host/verify.py cross-check (not available here)
+68 passed, 0 failed
+== auditlogd smoke test
+nrw-rw-rw-  1 root root 0 2026-12-13 01:25 /dev/auditlog
+seq=3 head=0e126bd137a415a7060baf2afc37f09db4bfe28f0988e28007d0b4662492d11a
+== watchdog + sensor_sim demo
+[INFO] watchdog audit writer: sched=FIFO prio=20
+[INFO] watchdog: sched=FIFO prio=30
+[INFO] watchdog: listening on 'watchdog', audit=/dev/auditlog
+[INFO] watchdog console writer: sched=FIFO prio=20
+[INFO] sensor_sim: sched=FIFO prio=40
+[INFO] sensor_sim: period=10000us samples=3000 faults=1 replay=none
+ALARM alarm_id=1 seq=1500 value=5.86 z=20.4 latency_us=133
+ALARM_CLEAR alarm_id=1 seq=1550
+[INFO] sensor_sim: done samples=3000 deadline_miss=0 send_fail=0
+[INFO] watchdog: done samples=3000 lost=0 alarms=1 deadline_miss=0 bad_msgs=0 console_queue_full=0
+[INFO] watchdog: audit_written=34 audit_dropped=0 (queue_full=0)
+watchdog exit=0
+== triage demo (advisory labels for human review; never changes an alarm)
+FAIL: golden row 1: C features differ from triage/features.py
+FAIL: golden row 2: C features differ from triage/features.py
+FAIL: golden row 3: C features differ from triage/features.py
+FAIL: golden row 4: C features differ from triage/features.py
+FAIL: golden row 5: C features differ from triage/features.py
+FAIL: golden row 6: C features differ from triage/features.py
+FAIL: golden row 7: C features differ from triage/features.py
+FAIL: golden row 8: C features differ from triage/features.py
+FAIL: golden row 9: C features differ from triage/features.py
+FAIL: golden row 10: C features differ from triage/features.py
+FAIL: golden row 11: C features differ from triage/features.py
+FAIL: golden row 12: C features differ from triage/features.py
+FAIL: golden row 13: C features differ from triage/features.py
+FAIL: golden row 14: C features differ from triage/features.py
+FAIL: golden row 15: C features differ from triage/features.py
+FAIL: golden row 16: C features differ from triage/features.py
+FAIL: golden row 17: C features differ from triage/features.py
+FAIL: golden row 18: C features differ from triage/features.py
+FAIL: golden row 19: C features differ from triage/features.py
+FAIL: golden row 20: C features differ from triage/features.py
+FAIL: golden row 21: C features differ from triage/features.py
+FAIL: golden row 22: C features differ from triage/features.py
+FAIL: golden row 23: C features differ from triage/features.py
+FAIL: golden row 24: C features differ from triage/features.py
+FAIL: golden row 25: C features differ from triage/features.py
+FAIL: golden row 26: C features differ from triage/features.py
+FAIL: golden row 27: C features differ from triage/features.py
+FAIL: golden row 28: C features differ from triage/features.py
+FAIL: golden row 29: C features differ from triage/features.py
+FAIL: golden row 30: C features differ from triage/features.py
+FAIL: golden row 31: C features differ from triage/features.py
+FAIL: golden row 32: C features differ from triage/features.py
+FAIL: golden row 33: C features differ from triage/features.py
+FAIL: golden row 34: C features differ from triage/features.py
+FAIL: golden row 35: C features differ from triage/features.py
+FAIL: golden row 36: C features differ from triage/features.py
+FAIL: golden row 37: C features differ from triage/features.py
+FAIL: golden row 38: C features differ from triage/features.py
+FAIL: golden row 39: C features differ from triage/features.py
+FAIL: golden row 40: C features differ from triage/features.py
+FAIL: golden row 41: C features differ from triage/features.py
+FAIL: golden row 42: C features differ from triage/features.py
+FAIL: golden row 43: C features differ from triage/features.py
+FAIL: golden row 44: C features differ from triage/features.py
+FAIL: golden row 45: C features differ from triage/features.py
+FAIL: golden row 46: C features differ from triage/features.py
+FAIL: golden row 47: C features differ from triage/features.py
+FAIL: golden row 48: C features differ from triage/features.py
+FAIL: golden row 49: C features differ from triage/features.py
+FAIL: golden row 50: C features differ from triage/features.py
+FAIL: golden row 51: C features differ from triage/features.py
+FAIL: golden row 52: C features differ from triage/features.py
+FAIL: golden row 53: C features differ from triage/features.py
+FAIL: golden row 54: C features differ from triage/features.py
+FAIL: golden row 55: C features differ from triage/features.py
+FAIL: golden row 56: C features differ from triage/features.py
+FAIL: golden row 57: C features differ from triage/features.py
+FAIL: golden row 58: C features differ from triage/features.py
+FAIL: golden row 59: C features differ from triage/features.py
+FAIL: golden row 60: C features differ from triage/features.py
+test_triage: 136/196 checks passed, 60 golden vectors, model=61308e4efc9d
+[INFO] watchdog: sched=FIFO prio=30
+[INFO] watchdog audit writer: sched=FIFO prio=20
+[INFO] watchdog: listening on 'watchdog', audit=/dev/auditlog
+[INFO] watchdog console writer: sched=FIFO prio=20
+[INFO] watchdog triage forwarder: sched=FIFO prio=10
+[INFO] sensor_sim: sched=FIFO prio=40
+[INFO] sensor_sim: period=10000us samples=0 faults=0 replay=/tmp/triage_demo.csv
+ALARM alarm_id=1 seq=801 value=5.53 z=15.0 latency_us=122
+ALARM_CLEAR alarm_id=1 seq=810
+ALARM alarm_id=2 seq=1401 value=5.26 z=13.4 latency_us=41
+ALARM_CLEAR alarm_id=2 seq=1701
+ALARM alarm_id=3 seq=2201 value=0.00 z=-45.4 latency_us=23
+ALARM_CLEAR alarm_id=3 seq=2401
+ALARM alarm_id=4 seq=2904 value=4.79 z=5.5 latency_us=45
+[INFO] watchdog: triage sent=4 failed=0 queue_full=0 not_captured=0
+[INFO] sensor_sim: done samples=3300 deadline_miss=0 send_fail=0
+[INFO] watchdog: done samples=3300 lost=0 alarms=4 deadline_miss=0 bad_msgs=0 console_queue_full=0
+[INFO] watchdog: audit_written=42 audit_dropped=0 (queue_full=0)
+watchdog(-T) exit=0
+[INFO] triage: sched=FIFO prio=10
+[INFO] triage: advisory only, model=61308e4efc9d, listening on 'triage', audit=/dev/auditlog, prio=10
+TRIAGE|alarm_id=1 class=TRANSIENT conf=1.00 model=61308e4efc9d triage_us=2
+TRIAGE|alarm_id=2 class=EXCURSION conf=1.00 model=61308e4efc9d triage_us=2
+TRIAGE|alarm_id=3 class=SENSOR_FAULT conf=1.00 model=61308e4efc9d triage_us=1
+TRIAGE|alarm_id=4 class=DRIFT conf=1.00 model=61308e4efc9d triage_us=2
+[INFO] triage: done alarms=4 review=0 unclassified=0 max_triage_us=2 audit_fail=0 bad_msgs=0
+== auditlogd head (cat /dev/auditlog)
+AUDITLOG_STATUS seq=83 head=e4d9c32786aa3e76193befa69634277a1b0d938bb6b4f1bf4a6a06f83d371775
+== host verification
+CHAIN INTACT: 83 records, head e4d9c32786aa3e76193befa69634277a1b0d938bb6b4f1bf4a6a06f83d371775
+head check: against command line
+triage: off -> on, model 61308e4efc9d matches triage/triage_model.h, 4 advisory label(s) DRIFT=1 EXCURSION=1 SENSOR_FAULT=1 TRANSIENT=1, review=human 0, max triage_us 2
