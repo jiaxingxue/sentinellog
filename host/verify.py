@@ -21,7 +21,11 @@ a run.log next to the log is used the same way if it has such a line
 (--no-expect-head turns that off). It catches what the chain alone cannot: records
 deleted or rewritten at the END of the log. Record that line somewhere the
 attacker can't change (e.g. the run log) before handing the file over.
-Exit code: 0 = chain intact, 1 = problems found, 2 = file error.
+Optional advisory triage (SPEC section 7): the output shows the triage mode from the
+watchdog's CONFIG record, checks that the model hash in the CONFIG and TRIAGE records
+matches SHA-256 of triage/triage_model.h (--triage-model to point elsewhere), and
+flags TRIAGE records that appear while the mode is off.
+Exit code: 0 = chain intact (and triage consistent), 1 = problems found, 2 = file error.
 """
 import argparse
 import hashlib
@@ -184,6 +188,80 @@ def summarize(records):
     }
 
 
+DEFAULT_MODEL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "triage", "triage_model.h")
+
+
+def model_sha12(path):
+    """First 12 hex of SHA-256 of the committed model file, or None if it is not there."""
+    try:
+        with open(path, "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()[:12]
+    except OSError:
+        return None
+
+
+def triage_check(records, model_path=DEFAULT_MODEL):
+    """SPEC 7.3/7.4: triage mode, model hash, and TRIAGE records while the mode is off.
+    A chain can hold several runs (a demo with and without triage, or a resumed chain): each
+    "CONFIG triage=..." record starts a segment, and each TRIAGE record is checked against the
+    latest one before it. Returns (info dict, problems). Labels are advisory; this checks consistency."""
+    problems = []
+    want = model_sha12(model_path)
+    segments = []          # [{"mode", "model", "line", "records"}]
+    cur = None
+    tri = []
+    classes = {}
+    for r in records:
+        if r["type"] == "CONFIG" and r["msg"].startswith("triage="):
+            k = kv(r["msg"])
+            cur = {"mode": k.get("triage"), "model": k.get("model"), "line": r["line"], "records": 0}
+            segments.append(cur)
+            if cur["mode"] == "on" and want is not None and cur["model"] != want:
+                problems.append({"line": r["line"], "seq": r["seq"], "kind": "TRIAGE_MODEL_MISMATCH",
+                                 "detail": "CONFIG model=%s but %s has sha256 %s" % (cur["model"], model_path, want)})
+        elif r["type"] == "TRIAGE":
+            k = kv(r["msg"])
+            tri.append(r)
+            classes[k.get("class", "?")] = classes.get(k.get("class", "?"), 0) + 1
+            if cur is None:
+                continue   # no mode recorded (older logs): nothing to check against
+            cur["records"] += 1
+            if cur["mode"] == "off":
+                problems.append({"line": r["line"], "seq": r["seq"], "kind": "TRIAGE_WHILE_OFF",
+                                 "detail": "TRIAGE record in a run whose triage mode is off (CONFIG at line %d)"
+                                 % cur["line"]})
+            elif cur["mode"] == "on" and (k.get("model") != cur["model"] or
+                                          (want is not None and k.get("model") != want)):
+                problems.append({"line": r["line"], "seq": r["seq"], "kind": "TRIAGE_MODEL_MISMATCH",
+                                 "detail": "TRIAGE model=%s, expected %s" % (k.get("model"), want or cur["model"])})
+    us = []
+    for r in tri:
+        try:
+            us.append(int(kv(r["msg"]).get("triage_us", "")))
+        except ValueError:
+            pass
+    modes = [sg["mode"] for sg in segments]
+    on_models = sorted({sg["model"] for sg in segments if sg["mode"] == "on"})
+    info = {"mode": " -> ".join(modes) if modes else "not recorded",
+            "model": on_models[0] if len(on_models) == 1 else (",".join(on_models) or None),
+            "expected_model": want, "segments": segments,
+            "records": len(tri), "classes": classes,
+            "review_human": sum(1 for r in tri if "review=human" in r["msg"].split()),
+            "triage_us_max": max(us) if us else None}
+    return info, problems
+
+
+def triage_text(info, problems):
+    if "on" not in info["mode"].split(" -> ") and not info["records"]:
+        return "triage: %s" % info["mode"]
+    if problems:
+        return "triage: PROBLEM - %d issue(s) (mode %s)" % (len(problems), info["mode"])
+    return ("triage: %s, model %s matches triage/triage_model.h, %d advisory label(s) %s, review=human %d, "
+            "max triage_us %s" % (info["mode"], info["model"], info["records"],
+                                  " ".join("%s=%d" % kv_ for kv_ in sorted(info["classes"].items())) or "-",
+                                  info["review_human"], info["triage_us_max"]))
+
+
 def svg_latency(records):
     pts = []
     for r in records:
@@ -207,7 +285,7 @@ def svg_latency(records):
             % (w, h, pad, h - pad, w - pad, h - pad, bars, pad, max(pts)))
 
 
-def html_report(path, records, problems, summary, metrics_html=""):
+def html_report(path, records, problems, summary, metrics_html="", triage_html=""):
     esc = html.escape
     status = "INTACT" if not problems else "%d PROBLEM(S) FOUND" % len(problems)
     color = "#15803d" if not problems else "#b91c1c"
@@ -236,11 +314,12 @@ td,th{border-bottom:1px solid #ddd;padding:4px 6px;text-align:left}tr.bad{backgr
 <h2>Problems</h2><ul>%s</ul>
 <h2>Alarm latency (our software only)</h2>%s
 %s
+%s
 <h2>Records</h2><table><tr><th>seq</th><th>ts_ns</th><th>src</th><th>type</th><th>msg</th><th>hash</th></tr>%s</table>
 <p><small>Metrics describe SentinelLog's own behaviour. They are not a benchmark of QNX or a comparison with any other OS.</small></p>
 </body></html>""" % (color, metrics.CSS, esc(path), status, s["records"], s["alarms"],
                       "-" if s["alarm_latency_us_max"] is None else "%.1f" % s["alarm_latency_us_max"],
-                      s["deadline_miss_total"], s["audit_gaps"], s["head"], prob, svg_latency(records), metrics_html, rows)
+                      s["deadline_miss_total"], s["audit_gaps"], s["head"], prob, svg_latency(records), metrics_html, triage_html, rows)
 
 
 def main(argv=None):
@@ -254,6 +333,8 @@ def main(argv=None):
                     help="'seq=<n> head=<hash>' from /dev/auditlog, a bare hash, or @run.log; "
                          "default: run.log next to the log, if it has an AUDITLOG_STATUS line")
     ap.add_argument("--no-expect-head", action="store_true", help="do not look for run.log")
+    ap.add_argument("--triage-model", default=DEFAULT_MODEL,
+                    help="model file whose sha256 TRIAGE/CONFIG records must carry (default: triage/triage_model.h)")
     a = ap.parse_args(argv)
     expected, head_src = None, None
     try:
@@ -293,12 +374,18 @@ def main(argv=None):
     if expected is not None:
         problems += check_head(records, *expected)
     summary = summarize(records)
+    tinfo, tprob = triage_check(records, a.triage_model)
     if a.report:
         with open(a.report, "w", encoding="utf-8") as f:
             f.write(html_report(a.log, records, problems, summary,
-                                metrics.html_section(mseries, mbad, mpath) if mpath else ""))
+                                metrics.html_section(mseries, mbad, mpath) if mpath else "",
+                                "<h2>Advisory triage</h2><p>%s</p><p><small>Triage labels are advisory hints for human "
+                                "review, not a diagnosis. They never suppress, delay or change an alarm.</small></p>%s"
+                                % (html.escape(triage_text(tinfo, tprob)),
+                                   "".join("<p>%s - %s</p>" % (p["kind"], html.escape(p["detail"])) for p in tprob))))
     if a.json:
-        out = {"ok": not problems, "summary": summary, "problems": problems}
+        out = {"ok": not problems and not tprob, "summary": summary, "problems": problems,
+               "triage": dict(tinfo, problems=tprob)}
         if mpath:
             out["metrics"] = metrics.summarize(mseries, mbad)
         out["head_check"] = None if expected is None else {"source": head_src, "seq": expected[0], "head": expected[1]}
@@ -312,7 +399,10 @@ def main(argv=None):
             print("CHAIN INTACT: %d records, head %s" % (summary["records"], summary["head"]))
         print("head check: %s" % ("against %s" % head_src if expected is not None
                                    else "not done (no --expect-head and no AUDITLOG_STATUS in run.log)"))
-    return 0 if not problems else 1
+        print(triage_text(tinfo, tprob))
+        for p in tprob:
+            print("  line %s seq %s: %s - %s" % (p.get("line"), p.get("seq", "?"), p["kind"], p["detail"]))
+    return 0 if not problems and not tprob else 1
 
 
 if __name__ == "__main__":
