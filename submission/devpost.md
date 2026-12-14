@@ -2,7 +2,7 @@
 
 > **Status: v3, Dec 14, 2026. Matches the README on `main`.** For Chris to paste into the Devpost form himself. Agents never post it.
 >
-> - **Evidence:** the evidence run is `results/2026-12-12-w1` (Window 4, 20/20 checks, `pidin` 40f/30f/20f under load). `uname` and `test_core` come from `results/2026-12-11-w2`. The codelab hand-run is `results/2026-12-14-codelab`.
+> - **Evidence:** the evidence run is `results/2026-12-12-w1` (Window 4, 20/20 checks, `pidin` 40f/30f/20f under load). `uname` and `test_core` come from `results/2026-12-11-w2`. The codelab hand-run is `results/2026-12-14-codelab`. The demo video was recorded from `results/2026-12-14-0832-main` (20/20 checks again, `latency_us=13`).
 > - **Metrics:** numbers describe **SentinelLog's own behaviour only**, measured in QEMU. No benchmarks of QNX itself and no comparisons with another OS (licence §4.6(i), organizer guidance).
 > - **Triage:** cut. It appears only as one "What's next" line.
 > - **Wording:** say tamper-*evident* (changes are detected), never tamper-proof.
@@ -33,7 +33,7 @@ I come from banking, data analytics and compliance. In those worlds, an audit tr
 SentinelLog watches a simulated medical sensor, such as a medication fridge temperature. It keeps a tamper-evident record of what happened: changes to the record are detected, not prevented.
 
 - **Real-time watchdog.** A timer pulse wakes a sampler every 10 ms, and the sampler sends each sample to the watchdog over QNX message passing. An EWMA/z-score detector raises the alarm in the same period.
-  - On QNX in QEMU, with a CPU-load process running two busy threads, the alarm was raised **16 µs** after its sample, with **0 deadline misses in 3000 periods**.
+  - On QNX in QEMU, with a CPU-load process running two busy threads, the alarm was raised **16 µs** after its sample, with **0 deadline misses in 3000 periods**. In the run recorded for the video (`results/2026-12-14-0832-main`) it was **13 µs**, again with 0 misses.
   - A mid-run `pidin` showed the sampler at SCHED_FIFO 40, the watchdog at 30 and the logger at 20, while the load ran at 10.
 - **`/dev/auditlog`.** A QNX resource manager that any process can `write()` to. Each event becomes a SHA-256 hash-chained JSON record.
   - Editing, deleting or reordering a record is detected, unless the attacker rewrites every record after it as well.
@@ -46,7 +46,7 @@ SentinelLog watches a simulated medical sensor, such as a medication fridge temp
 
 ## How it uses QNX 8.0
 
-Built solo Dec 8–15, 2026. It runs on **QNX SDP 8.0** in **QEMU x86_64** and is compiled with **`qcc -Vgcc_ntox86_64`**. `uname` on the target reports `QNX noname 8.0.0 … x86pc x86_64`. All three demo scenarios pass on QNX, 20 of 20 checks. Every claim links to its log in the repo's `results/` folder (README, "Evidence of QNX use").
+Built solo Dec 8–15, 2026. It runs on **QNX SDP 8.0** in **QEMU x86_64** and is compiled with **`qcc -Vgcc_ntox86_64`**. `uname` on the target reports `QNX noname 8.0.0 … x86pc x86_64`. All three demo scenarios pass on QNX, 20 of 20 checks, in the evidence run (`results/2026-12-12-w1`) and again in the run recorded for the video (`results/2026-12-14-0832-main`). Every claim links to its log in the repo's `results/` folder (README, "Evidence of QNX use").
 
 | QNX feature | File and functions | Shown on QNX |
 |---|---|---|
