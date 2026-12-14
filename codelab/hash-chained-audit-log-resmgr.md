@@ -4,21 +4,11 @@ summary: Write a QNX resource manager that owns /dev/auditlog and turns every wr
 categories: Resource Managers, Real-time
 tags: intermediate
 platforms: QEMU
-published: YYYY-MM-DD
+published: 2026-12-14
 featured: false
-status: draft
+status: published
 authors: Jiaxing (Chris) Xue
 feedback_link: https://github.com/qnx/codelabs/issues
-
-<!--
-DRAFT for Chris (SentinelLog repo: codelab/hash-chained-audit-log-resmgr.md).
-Before opening the PR to qnx/codelabs yourself:
-  1. Run every step once by hand on your QEMU target, and replace any "Expected output" that differs.
-  2. Set `published` to the day the codelab goes live, and copy this file to markdown/<folder>/hash-chained-audit-log-resmgr.md in your fork.
-  3. Run `claat export` as that repo's README says, and check that it renders.
-Expected outputs marked "from results/..." were copied from the W4 evidence run (results/2026-12-12-w1), which used the code on main. Anything else is marked TODO, to be captured in your Sunday hand-run.
-Deadline: if the hand-run isn't done by Mon noon PT, skip the codelab bonus, and video scene 8 stays without the codelab mention.
--->
 
 # Build a Hash-Chained Audit-Log Resource Manager on QNX 8.0 in QEMU
 
@@ -173,7 +163,7 @@ Why? QNX message passing uses **priority inheritance**. A thread that receives a
 
 In SentinelLog, though, the logger should stay at a fixed priority of 20, below the alarm path, whoever writes to it. An early QNX run showed the logger at `10f` in `pidin`, because a priority-10 client had just written to it. `_NTO_CHF_FIXED_PRIORITY` turns inheritance off for this channel ([`ChannelCreate()`](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/c/channelcreate.html)). `_NTO_CHF_UNBLOCK` and `_NTO_CHF_DISCONNECT` are the flags a resource manager's channel needs.
 
-After this change, `pidin` under CPU load shows (from `results/2026-12-12-w1/cpu-hog/pidin.txt`):
+After this change, `pidin` under CPU load shows (from SentinelLog's [`results/2026-12-12-w1/cpu-hog/pidin.txt`](https://github.com/jiaxingxue/sentinellog/blob/main/results/2026-12-12-w1/cpu-hog/pidin.txt)):
 
 ```
      pid tid name                         prio STATE          Blocked
@@ -290,14 +280,12 @@ echo "watchdog|ALARM_CLEAR|alarm_id=1" > /dev/auditlog
 cat /dev/auditlog
 ```
 
-Expected output (the `ls` line is from `results/2026-12-12-w1/demo.log`; your date and hash will differ):
+Expected output (from a hand-run of these steps on QNX 8.0 in QEMU; your date and hash will differ):
 
 ```
-nrw-rw-rw-  1 root root 0 2026-12-13 01:11 /dev/auditlog
-seq=3 head=<64 hex characters>
+nrw-rw-rw-  1 root root 0 2026-12-14 13:27 /dev/auditlog
+seq=3 head=49a6a8c03041585c492582c9ea6518ca7b6ce6461b44249fbb8fdc24e988e083
 ```
-
-<!-- TODO(Chris, Sunday hand-run): paste the real `cat /dev/auditlog` line from this exact sequence. W4 has no capture of this step, so the line above is a placeholder. -->
 
 The `n` at the start of the mode is the named special file you created with `S_IFNAM`. `seq=3` is the BOOT record that `auditlogd` writes at start-up, plus your two events.
 
@@ -307,7 +295,7 @@ Try a malformed write, and the resource manager rejects it:
 echo "no separators here" > /dev/auditlog
 ```
 
-`io_write` returns `EINVAL` for it, so the shell should report a write error, and `cat /dev/auditlog` still shows `seq=3`.
+The write is rejected with `EINVAL`, so `cat /dev/auditlog` still shows `seq=3`. (The QNX shell may not print an error message for it.)
 
 ## Catch tampering on the host
 Duration: 6:00
@@ -368,7 +356,7 @@ cat /dev/auditlog
 
 While `auditlogd` is down, `/dev/auditlog` doesn't exist. Clients get an error and can count what they dropped. On restart, `auditlogd` verifies the existing log and continues its chain (`qnx/auditlogd/al_store.c`). It then writes a BOOT record saying `resumed seq=N`, and `seq` carries on from where it stopped.
 
-In SentinelLog's full demo, a real-time watchdog keeps raising alarms while the logger is down. After the restart it writes one `AUDIT_GAP dropped=12` record, and the whole log still verifies intact (`results/2026-12-12-w1/kill-logger/`).
+In SentinelLog's full demo, a real-time watchdog keeps raising alarms while the logger is down. After the restart it writes one `AUDIT_GAP dropped=12` record, and the whole log still verifies intact (SentinelLog's [`results/2026-12-12-w1/kill-logger/`](https://github.com/jiaxingxue/sentinellog/blob/main/results/2026-12-12-w1/kill-logger)).
 
 ## Wrap-up
 Duration: 2:00
