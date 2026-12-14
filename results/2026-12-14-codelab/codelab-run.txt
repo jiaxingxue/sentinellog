@@ -1,0 +1,12 @@
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+nrw-rw-rw-  1 root root 0 2026-12-14 13:27 /dev/auditlog
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+seq=3 head=49a6a8c03041585c492582c9ea6518ca7b6ce6461b44249fbb8fdc24e988e083
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+seq=3 head=49a6a8c03041585c492582c9ea6518ca7b6ce6461b44249fbb8fdc24e988e083
