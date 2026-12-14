@@ -17,15 +17,15 @@
 | 5 | 1:25–1:58 | **Scenario 2, kill auditlogd.** `bash qnx/demo/scenario-kill-logger.sh`. Highlight `killed auditlogd (kill -9)`, `ls: /dev/auditlog: No such file`, the second `ALARM` line, `resumed seq=…`, and `AUDIT_GAP dropped=[12]` | "Now I kill the logger with kill minus nine. Slash dev slash auditlog is gone, but the next fault still raises an alarm. When the logger restarts, it picks up the same chain. The watchdog writes one gap record: [twelve] entries missed while it was down. The chain is still intact." (~50 words) |
 | 6 | 1:58–2:30 | **Scenario 3, tamper + verify.** `bash qnx/demo/scenario-tamper.sh`. Show the original `CHAIN INTACT`, then `edit` → `line 11 … HASH_MISMATCH`, `edit + rehash` → `CHAIN_BREAK`, and `truncate` → `TRUNCATED … HEAD_MISMATCH` | "Back on the host, I attack that real QNX log. I lower the alarm's value, and the verifier points to that exact line. A smarter attacker recomputes the hash, and the next link breaks. Cutting off the newest record is caught by checking against the head the logger reported." (~48 words) |
 | 7 | 2:30–2:38 | `== summary` block: all PASS, `run-all rc=0`. Then the README evidence table | "All [twenty] checks pass on QNX. Every claim in the README links to the log that shows it." (~18 words) |
-| 8 | 2:38–2:46 | Closing card: repo URL, "Built solo by Chris Xue, Dec 2026" | "SentinelLog. Alarms on time, and a record that shows if anyone changed it. The code is on GitHub." (~19 words) |
+| 8 | 2:38–2:48 | Closing card: repo URL, "Built solo by Chris Xue, Dec 2026" | "SentinelLog. Alarms on time, and a record that shows if anyone changed it. The code and a step-by-step codelab are on GitHub." (~23 words) |
 
-**Total:** about 2:46. If a take runs long, show only the `edit` and `truncate` attacks in scene 6 first, then shorten scene 2.
+**Total:** about 2:48 (under the 3:00 limit). If a take runs long, show only the `edit` and `truncate` attacks in scene 6 first, then shorten scene 2.
 
 **Wording rule:** SentinelLog is *tamper-evident*, not tamper-proof. Say that changes are *detected*. Never say the log *can't be changed*.
 
 **Fixed priorities (scene 1):** back this claim on screen in scene 4 with the W4-style `pidin` lines (`40f`, `30f`, `20f`; evidence: `results/2026-12-12-w1/cpu-hog/pidin.txt`). Don't call the priorities "guaranteed" and don't compare with any other OS.
 
-**Codelab:** scene 8 doesn't mention the codelab until its PR to qnx/codelabs is open. If Chris opens it before recording, the line can be "The code and a step-by-step codelab are on GitHub."
+**Codelab:** scene 8 mentions the codelab because its PR to qnx/codelabs is open (https://github.com/qnx/codelabs/pull/154, awaiting QNX maintainer review). The line says only that the codelab is on GitHub, not that it is published on the QNX codelabs site.
 
 Words in [brackets] are the W4 values (latency 16 µs under load, 12 dropped writes, 20 checks). Replace them with your recording's numbers.
 
