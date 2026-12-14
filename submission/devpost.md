@@ -6,7 +6,7 @@
 > - **Metrics:** numbers describe **SentinelLog's own behaviour only**, measured in QEMU. No benchmarks of QNX itself and no comparisons with another OS (licence §4.6(i), organizer guidance).
 > - **Triage:** cut. It appears only as one "What's next" line.
 > - **Wording:** say tamper-*evident* (changes are detected), never tamper-proof.
-> - **Before submitting:** fill the three `[FILL IN]` fields: video URL, codelab PR URL, and "What we learned" in your own words.
+> - **Before submitting:** fill the two `[FILL IN]` fields: video URL, and "What we learned" in your own words.
 
 ## Form fields
 
@@ -19,7 +19,7 @@
 | Try it out (links) | https://github.com/jiaxingxue/sentinellog |
 | Video demo link | `[FILL IN: public YouTube URL, under 3:00]` |
 | QNX version / target / toolchain (if asked) | QNX SDP 8.0 · QEMU x86_64 (`mkqnximage --type=qemu`) · `qcc -Vgcc_ntox86_64` |
-| Bonus: Best Codelab URL | `[FILL IN: your PR URL on github.com/qnx/codelabs]` (the codelab source is `codelab/hash-chained-audit-log-resmgr.md`) |
+| Bonus: Best Codelab URL | https://github.com/qnx/codelabs/pull/154 (open, awaiting QNX maintainer review; the codelab source is `codelab/hash-chained-audit-log-resmgr.md`) |
 | New this period? | Yes, the repo and all code were created Dec 8–15, 2026. |
 
 ## About the project (paste into the main text box)
