@@ -1,0 +1,17 @@
+     pid tid name                         prio STATE          Blocked                     
+ 6545433   1 tmp/sensor_sim                40f RECEIVE        1                           
+     pid tid name                         prio STATE          Blocked                     
+ 6520854   1 tmp/watchdog                  30f RECEIVE        1                           
+ 6520854   2 tmp/watchdog                  20f CONDVAR        (0x206ac60ce8)              
+ 6520854   3 tmp/watchdog                  20f CONDVAR        (0x206ac400a8)              
+     pid tid name                         prio STATE          Blocked                     
+ 6492183   1 tmp/auditlogd                 20f RECEIVE        1                           
+     pid tid name                         prio STATE          Blocked                     
+ 6533144   1 tmp/cpu_hog                   10r JOIN           2                           
+ 6533144   2 tmp/cpu_hog                   10r READY                                      
+ 6533144   3 tmp/cpu_hog                   10r READY                                      
+     pid tid name                         prio STATE          Blocked                     
+     pid tid name                         prio STATE          Blocked                     
+     pid tid name                         prio STATE          Blocked                     
+ 6492183   1 tmp/auditlogd                 20f RECEIVE        1                           
+     pid tid name                         prio STATE          Blocked                     

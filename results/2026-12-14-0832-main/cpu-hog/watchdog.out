@@ -1,0 +1,8 @@
+[INFO] watchdog: sched=FIFO prio=30
+[INFO] watchdog audit writer: sched=FIFO prio=20
+[INFO] watchdog: listening on 'watchdog', audit=/dev/auditlog
+[INFO] watchdog console writer: sched=FIFO prio=20
+ALARM alarm_id=1 seq=1500 value=5.86 z=20.4 latency_us=13
+ALARM_CLEAR alarm_id=1 seq=1550
+[INFO] watchdog: done samples=3000 lost=0 alarms=1 deadline_miss=0 bad_msgs=0 console_queue_full=0
+[INFO] watchdog: audit_written=34 audit_dropped=0 (queue_full=0)

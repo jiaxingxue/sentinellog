@@ -1,0 +1,4 @@
+[INFO] auditlogd: sched=FIFO prio=20
+[INFO] auditlogd: auditlogd start pid=2105367 new_chain
+[INFO] auditlogd: sched=FIFO prio=20
+[INFO] auditlogd: auditlogd start pid=2215961 resumed seq=17
