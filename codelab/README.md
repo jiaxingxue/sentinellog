@@ -1,6 +1,6 @@
 # Codelab: Build a hash-chained audit-log resource manager on QNX 8.0 in QEMU
 
-> **Status: READY FOR THE qnx/codelabs PR (Dec 14, 2026).** The codelab is [`hash-chained-audit-log-resmgr.md`](hash-chained-audit-log-resmgr.md), with `published: 2026-12-14` and `status: published`. Chris ran every step by hand on QNX 8.0 in QEMU ([`results/2026-12-14-codelab/codelab-run.txt`](../results/2026-12-14-codelab/codelab-run.txt)). The restart step is covered by [`results/2026-12-12-w1/kill-logger/`](../results/2026-12-12-w1/kill-logger/). Chris opens the upstream PR himself; agents never do.
+> **Status: READY FOR THE qnx/codelabs PR (Dec 14, 2026).** The codelab is [`hash-chained-audit-log-resmgr.md`](hash-chained-audit-log-resmgr.md), with `published: 2026-12-14` and `status: published`. Chris ran the steps by hand on QNX 8.0 in QEMU, and all worked as written ([`results/2026-12-14-codelab/codelab-run.txt`](../results/2026-12-14-codelab/codelab-run.txt) captures the `/dev/auditlog` step). The optional restart step is covered by the demo scripts in [`results/2026-12-12-w1/kill-logger/`](../results/2026-12-12-w1/kill-logger/). Chris opens the upstream PR himself; agents never do.
 
 ## How Chris opens the PR to github.com/qnx/codelabs
 
@@ -43,11 +43,11 @@ git status
    **Description:**
 
    ```
-   New intermediate codelab (QEMU, ~75 min). It builds a small QNX 8.0 resource manager that owns /dev/auditlog and turns every write() into a SHA-256 hash-chained record. A host-side Python verifier then catches edits, recomputed hashes and a cut-off tail.
+   New intermediate codelab (QEMU, ~70 min). It builds a small QNX 8.0 resource manager that owns /dev/auditlog and turns every write() into a SHA-256 hash-chained record. A host-side Python verifier then catches edits, recomputed hashes and a cut-off tail.
 
    Covers: the resource-manager skeleton (dispatch_create_channel, iofunc_func_init, resmgr_attach, dispatch_block/handler), io_write and io_read handlers, and priority inheritance in message passing with _NTO_CHF_FIXED_PRIORITY. Builds with qcc -Vgcc_ntox86_64.
 
-   Every step was run by hand on QNX SDP 8.0 in QEMU x86_64. The code comes from my QNX Global Hackathon 2026 entry, SentinelLog (MIT): https://github.com/jiaxingxue/sentinellog
+   Every step was run on QNX SDP 8.0 in QEMU x86_64 (the optional restart step via the project's demo scripts). The code comes from my QNX Global Hackathon 2026 entry, SentinelLog (MIT): https://github.com/jiaxingxue/sentinellog
 
    Only adds markdown/hash-chained-audit-log-resmgr/. No other files changed.
    ```

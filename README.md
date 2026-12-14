@@ -125,12 +125,12 @@ In the tamper scenario ([`results/2026-12-12-w1/tamper/`](results/2026-12-12-w1/
 | `apps/` | `sensor_sim`, `watchdog`, `cpu_hog` |
 | `host/` | `verify.py` chain verifier and report |
 | `results/` | Logs and metrics from QNX runs in QEMU, pushed from the developer's laptop |
-| `codelab/` | Companion codelab draft |
+| `codelab/` | Companion codelab: [build a hash-chained audit-log resource manager on QNX 8.0 in QEMU](codelab/hash-chained-audit-log-resmgr.md) |
 | `docs/` | Spec, architecture, plan |
 
 ## Limitations
 
-*(Filled in before submission.)* SentinelLog is a hackathon prototype *aligned with* audit-trail principles. It is not a certified medical device or component.
+SentinelLog is a hackathon prototype *aligned with* audit-trail principles. It is not a certified medical device or component.
 
 The detector thresholds (`ewma_alpha=0.05`, `z_thresh=5.0`, logged as a `CONFIG` record at start-up) were tuned on simulated sensor noise. In real use they would be calibrated for each device and sensor.
 
