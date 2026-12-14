@@ -54,4 +54,4 @@ git status
 
 5. Copy the PR's URL into the Devpost **Best Codelab** bonus field, and tell the coordinator, so the video's closing line can mention the codelab again.
 
-**Categories note:** the draft uses two new topic labels, `Resource Managers, Real-time`. The repo allows new labels, but asks contributors to reuse existing ones where they can. If you'd rather reuse one, the closest existing topic is `Getting Started`.
+**Categories:** the codelab uses the existing topic `Getting Started`, as in the qnx/codelabs PR copy, so it adds no new label.
