@@ -1,7 +1,7 @@
 id: hash-chained-audit-log-resmgr
 title: Build a Hash-Chained Audit-Log Resource Manager on QNX 8.0 in QEMU
 summary: Write a QNX resource manager that owns /dev/auditlog and turns every write() into a SHA-256 hash-chained record, then catch tampering with a host-side verifier.
-categories: Resource Managers, Real-time
+categories: Getting Started
 tags: intermediate
 platforms: QEMU
 published: 2026-12-14
