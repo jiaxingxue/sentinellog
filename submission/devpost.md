@@ -6,7 +6,7 @@
 > - **Metrics:** numbers describe **SentinelLog's own behaviour only**, measured in QEMU. No benchmarks of QNX itself and no comparisons with another OS (licence §4.6(i), organizer guidance).
 > - **Triage:** cut. It appears only as one "What's next" line.
 > - **Wording:** say tamper-*evident* (changes are detected), never tamper-proof.
-> - **Before submitting:** fill the two `[FILL IN]` fields: video URL, and "What we learned" in your own words.
+> - **Ready to paste.** Video URL and "What we learned" filled in Dec 14.
 
 ## Form fields
 
@@ -17,7 +17,7 @@
 | Category | Robotics & Medical |
 | Built with | c, qnx, qnx-sdp-8.0, qemu, python, github-actions |
 | Try it out (links) | https://github.com/jiaxingxue/sentinellog |
-| Video demo link | `[FILL IN: public YouTube URL, under 3:00]` |
+| Video demo link | https://youtu.be/S-BlJpH3y_A (2:06) |
 | QNX version / target / toolchain (if asked) | QNX SDP 8.0 · QEMU x86_64 (`mkqnximage --type=qemu`) · `qcc -Vgcc_ntox86_64` |
 | Bonus: Best Codelab URL | https://github.com/qnx/codelabs/pull/154 (open, awaiting QNX maintainer review; the codelab source is `codelab/hash-chained-audit-log-resmgr.md`) |
 | New this period? | Yes, the repo and all code were created Dec 8–15, 2026. |
@@ -63,7 +63,7 @@ Built solo Dec 8–15, 2026. It runs on **QNX SDP 8.0** in **QEMU x86_64** and i
 - **Design first.** I wrote the interface contract (`docs/SPEC.md`): the record format, event types, priorities and the platform layer. Every interface change went through me.
 - **Two lanes.** AI coding agents wrote and tested code in the cloud on plain Linux, through pull requests, with a separate reviewer agent. No QNX software ever ran in the cloud. In short windows on my own laptop, I built the code with `qcc`, ran it in QEMU, and pushed the logs back to the repo (`results/`) so the agents could fix what failed.
 - **Thin QNX layer.** Everything QNX-specific lives in two places, so the rest is portable C99 and Python that CI tests on every change.
-- **AI disclosure:** Designed, verified and demoed by me. I used AI coding agents to help write and test code, and I reviewed every change.
+- **AI disclosure:** Designed, verified and demoed by me. I used AI coding agents to help write and test code, and I reviewed every change. The video's narration voice was generated with ElevenLabs from a script I approved.
 
 ## Challenges we ran into
 
@@ -83,7 +83,10 @@ Built solo Dec 8–15, 2026. It runs on **QNX SDP 8.0** in **QEMU x86_64** and i
 
 ## What we learned
 
-`[FILL IN: in your own words. Possible themes: what a resource manager is, and that it's just a process; pulses as timer events; how message passing carries priority from client to server, and when to turn that off.]`
+- **A resource manager is just a process.** I expected `/dev/auditlog` to need kernel work. On QNX it's an ordinary process that registers a path, so I could kill it with `kill -9`, restart it, and watch the rest of the system carry on.
+- **Message passing carries priority.** `pidin` showed my threads at priority 10 when I'd set 40 and 30. A receiving thread runs at the priority of whatever it received, including a timer pulse. `_NTO_CHF_FIXED_PRIORITY` fixed it, and the next run showed 40/30/20 under load.
+- **Check evidence, not log lines.** My own start-up messages said the priorities were right while `pidin` said they weren't. From then on, every claim in the README had to link to a log captured on QNX.
+- **Real-time and audit pull in opposite directions.** The alarm must never wait for the logger, but the log must not silently lose entries. The answer was non-blocking writes plus an explicit `AUDIT_GAP` record that says how many were dropped.
 
 ## What's next for SentinelLog
 
