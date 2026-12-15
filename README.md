@@ -26,7 +26,7 @@ If the alarm path waits on a logger, a stalled logger can delay the alarm. An ed
 
 ## Demo video
 
-*(Link added once the video is public on YouTube. Script draft: `submission/video_script.md`.)*
+**Watch the 2-minute demo: https://youtu.be/S-BlJpH3y_A** (recorded on QNX 8.0 in QEMU; every number shown is in `results/2026-12-14-0832-main/`).
 
 ## Architecture
 
